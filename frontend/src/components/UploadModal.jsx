@@ -87,8 +87,8 @@ export default function UploadModal({ isOpen, onClose, onUploadComplete }) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fadeIn">
-      <div className="relative w-full max-w-xl rounded-xl bg-[#090e1a] border border-cyan-500/50 shadow-[0_0_40px_rgba(6,182,212,0.25)] p-6 overflow-hidden">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fadeIn">
+      <div className="relative w-full max-w-xl rounded-xl bg-black/80 backdrop-blur-md border border-white/10 shadow-[0_0_40px_rgba(6,182,212,0.25)] p-6 overflow-hidden">
         {/* Accent corners */}
         <div className="absolute top-0 left-0 w-8 h-8 border-t-2 border-l-2 border-cyan-400"></div>
         <div className="absolute bottom-0 right-0 w-8 h-8 border-b-2 border-r-2 border-cyan-400"></div>

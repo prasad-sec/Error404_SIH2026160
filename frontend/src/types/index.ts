@@ -2,13 +2,13 @@ export type Severity = 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW' | 'INFO';
 
 export interface CryptoPosture {
   score: number; // 0 - 100
-  grade: 'PASS' | 'MODERATE' | 'CRITICAL';
-  ikeVersion: { value: 'IKEv1' | 'IKEv2'; status: 'secure' | 'warning' | 'critical' };
+  grade: 'PASS' | 'MODERATE' | 'CRITICAL' | 'STANDBY' | 'WAITING' | 'N/A';
+  ikeVersion: { value: 'IKEv1' | 'IKEv2' | 'N/A'; status: 'secure' | 'warning' | 'critical' };
   encryption: { value: string; status: 'secure' | 'warning' | 'critical' };
   integrity: { value: string; status: 'secure' | 'warning' | 'critical' };
   dhGroup: { value: string; status: 'secure' | 'warning' | 'critical' };
-  pfs: { value: 'ENABLED' | 'DISABLED'; status: 'secure' | 'warning' | 'critical' };
-  mode: { value: 'TUNNEL' | 'TRANSPORT'; status: 'secure' | 'warning' | 'critical' };
+  pfs: { value: 'ENABLED' | 'DISABLED' | 'N/A'; status: 'secure' | 'warning' | 'critical' };
+  mode: { value: 'TUNNEL' | 'TRANSPORT' | 'N/A' | 'DISABLED'; status: 'secure' | 'warning' | 'critical' };
 }
 
 export interface IPsecFlow {

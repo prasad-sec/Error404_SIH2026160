@@ -1,4 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import html2canvas from 'html2canvas';
+import { jsPDF } from 'jspdf';
 import { 
   ShieldCheck,
   ShieldAlert, 
@@ -22,6 +24,7 @@ interface ForensicReportViewProps {
   onNavigateTab?: (tab: string) => void;
   onReset?: () => void;
   onUploadNew?: () => void;
+  onClose?: () => void;
 }
 
 export default function ForensicReportView({ 
@@ -29,10 +32,13 @@ export default function ForensicReportView({
   auditData: legacyAuditData, 
   onNavigateTab,
   onReset,
-  onUploadNew
+  onUploadNew,
+  onClose
 }: ForensicReportViewProps) {
   const auditData = data || legacyAuditData;
   const handleResetOrUploadNew = onReset || onUploadNew;
+  
+  const reportRef = useRef<HTMLDivElement>(null);
 
   // Zero-tolerance check: is this a capture with NO IPsec traffic?
   const isNoIpsec = auditData?.status === "NO_IPSEC_TRAFFIC" || auditData?.posture === null || auditData?.posture === undefined;
@@ -205,8 +211,29 @@ export default function ForensicReportView({
     URL.revokeObjectURL(url);
   };
 
+  const handleDownloadPDF = async () => {
+    if (!reportRef.current) return;
+    try {
+      // Hide buttons for screenshot if needed, but we can also use screen-only class to hide them in html2canvas?
+      // html2canvas supports hiding elements with specific classes via ignoreElements or we can just apply a class.
+      // But html2canvas might not respect standard media queries for print.
+      // Let's manually add a class to body or just use the data-html2canvas-ignore attribute on elements.
+      const canvas = await html2canvas(reportRef.current, { scale: 2, backgroundColor: "#000000" });
+      const imgData = canvas.toDataURL('image/png');
+      const pdf = new jsPDF({
+        orientation: 'portrait',
+        unit: 'px',
+        format: [canvas.width, canvas.height]
+      });
+      pdf.addImage(imgData, 'PNG', 0, 0, canvas.width, canvas.height);
+      pdf.save('RAKSHAK_Audit_Report.pdf');
+    } catch (err) {
+      console.error("PDF Export failed:", err);
+    }
+  };
+
   return (
-    <div className="w-full max-w-[1280px] mx-auto space-y-6 pb-12 font-sans text-slate-200">
+    <div ref={reportRef} className="w-full max-w-[1280px] mx-auto space-y-6 pb-12 font-sans text-slate-200">
       
       {/* =========================================================================
           EMBEDDED PRINT STYLESHEET (Strict Executive PDF formatting)
@@ -304,8 +331,16 @@ export default function ForensicReportView({
       {/* =========================================================================
           TOP ACTION BAR (Screen Only - Hidden in Print)
           ========================================================================= */}
-      <div className="screen-only flex items-center justify-between gap-4">
-        {handleResetOrUploadNew ? (
+      <div className="screen-only flex items-center justify-between gap-4" data-html2canvas-ignore="true">
+        {onClose ? (
+          <button
+            onClick={onClose}
+            className="flex items-center gap-2 px-3.5 py-2 rounded-lg bg-white/[0.03] hover:bg-white/[0.08] border border-white/10 text-xs font-mono text-slate-300 hover:text-white transition-colors cursor-pointer"
+          >
+            <ArrowLeft className="w-3.5 h-3.5 text-cyan-400" />
+            <span>Close Report</span>
+          </button>
+        ) : handleResetOrUploadNew ? (
           <button
             onClick={handleResetOrUploadNew}
             className="flex items-center gap-2 px-3.5 py-2 rounded-lg bg-white/[0.03] hover:bg-white/[0.08] border border-white/10 text-xs font-mono text-slate-300 hover:text-white transition-colors cursor-pointer"
@@ -318,11 +353,11 @@ export default function ForensicReportView({
         <div className="flex items-center gap-2.5">
           {!isNoIpsec && (
             <button
-              onClick={() => window.print()}
+              onClick={handleDownloadPDF}
               className="flex items-center gap-2 px-4 py-2 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 hover:border-cyan-400 text-cyan-200 text-xs font-mono font-semibold tracking-wider transition-all duration-200 cursor-pointer shadow-[0_0_20px_rgba(6,182,212,0.15)]"
             >
               <Download className="w-3.5 h-3.5" />
-              <span>EXPORT PDF REPORT</span>
+              <span>DOWNLOAD PDF</span>
             </button>
           )}
 
@@ -350,7 +385,7 @@ export default function ForensicReportView({
       {/* =========================================================================
           EXECUTIVE DOSSIER HEADER
           ========================================================================= */}
-      <section className="dossier-card relative overflow-hidden rounded-xl bg-white/[0.02] backdrop-blur-xl border border-white/[0.08] p-6 sm:p-8 shadow-2xl">
+      <section className="dossier-card relative overflow-hidden rounded-xl bg-black/60 backdrop-blur-md border border-white/10 p-6 sm:p-8 shadow-2xl">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           
           {/* Metadata & Title */}
@@ -544,7 +579,7 @@ export default function ForensicReportView({
           {/* =========================================================================
               1. FLATTENED AUDIT TABLE: CRYPTOGRAPHIC PARAMETER AUDIT
               ========================================================================= */}
-          <section className="dossier-card rounded-xl bg-white/[0.02] backdrop-blur-xl border border-white/[0.08] p-6 shadow-2xl space-y-4">
+          <section className="dossier-card rounded-xl bg-black/60 backdrop-blur-md border border-white/10 p-6 shadow-2xl space-y-4">
             <div className="flex items-center justify-between pb-2 border-b border-white/[0.06] print:border-slate-300">
               <div className="flex items-center gap-2">
                 <TableIcon className="w-4 h-4 text-cyan-400 print:text-slate-800" />
@@ -657,7 +692,7 @@ export default function ForensicReportView({
           {/* =========================================================================
               2. READABLE AI REMEDIATION PLAYBOOK (Raw Markdown Block)
               ========================================================================= */}
-          <section className="dossier-card ai-playbook-block rounded-xl bg-white/[0.02] backdrop-blur-xl border border-white/[0.08] p-6 shadow-2xl space-y-4">
+          <section className="dossier-card ai-playbook-block rounded-xl bg-black/60 backdrop-blur-md border border-white/10 p-6 shadow-2xl space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-white/[0.06] print:border-slate-300">
               <div>
                 <h2 className="text-sm font-mono font-bold uppercase tracking-wider text-white print:text-black flex items-center gap-2">

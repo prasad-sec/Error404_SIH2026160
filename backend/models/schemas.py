@@ -7,7 +7,11 @@ from typing import Optional, List, Dict, Any
 
 
 class CaptureStartRequest(BaseModel):
-    interface: Optional[str] = "Wi-Fi"
+    interface: Optional[str] = None
+
+
+class SetInterfaceRequest(BaseModel):
+    interface: str
 
 
 class RemediationRequest(BaseModel):

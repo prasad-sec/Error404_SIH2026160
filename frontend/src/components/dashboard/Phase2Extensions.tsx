@@ -54,7 +54,7 @@ export function NetworkActivityGraph({
     : [];
 
   return (
-    <div className="bg-white/[0.02] backdrop-blur-xl border border-white/[0.07] shadow-2xl rounded-xl p-6 flex flex-col h-[340px]">
+    <div className="bg-black/60 backdrop-blur-md border border-white/10 shadow-2xl rounded-xl p-6 flex flex-col h-[340px]">
       <div className="flex items-center justify-between mb-4">
         <div className="flex items-center gap-2">
           <Activity className="w-5 h-5 text-cyan-400" />
@@ -147,7 +147,7 @@ export function LiveThreatEvents({
   const threats = threatsData || auditData?.threats || [];
 
   return (
-    <div className="bg-white/[0.02] backdrop-blur-xl border border-white/[0.07] shadow-2xl rounded-xl p-6 flex flex-col h-[340px]">
+    <div className="bg-black/60 backdrop-blur-md border border-white/10 shadow-2xl rounded-xl p-6 flex flex-col h-[340px]">
       <div className="flex items-center justify-between mb-4">
         <div className="flex items-center gap-2">
           <ShieldAlert className="w-5 h-5 text-slate-400" />
@@ -227,7 +227,7 @@ export function ActiveFlowsTable({
   );
 
   return (
-    <div className="bg-white/[0.02] backdrop-blur-xl border border-white/[0.07] shadow-2xl rounded-xl flex flex-col relative overflow-hidden">
+    <div className="bg-black/60 backdrop-blur-md border border-white/10 shadow-2xl rounded-xl flex flex-col relative overflow-hidden">
       <div className="p-6 border-b border-white/[0.06] flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-2">
           <List className="w-5 h-5 text-cyan-400" />

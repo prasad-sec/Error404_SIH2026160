@@ -16,14 +16,28 @@ export interface TrafficDistribution {
   other: number;
 }
 
-export function useLiveCapture(auditData?: any, setAuditData?: (data: any) => void) {
+export interface NetworkInterfaceInfo {
+  name: string;
+  description: string;
+  ip: string;
+  mac: string;
+  is_up: boolean;
+  is_default: boolean;
+}
+
+export function useLiveCapture() {
   const [isCapturing, setIsCapturing] = useState(false);
   const [duration, setDuration] = useState(0);
   const [activeProfileName, setActiveProfileName] = useState<string | null>(null);
   const [backendError, setBackendError] = useState<string | null>(null);
 
+  // Dynamic interface state
+  const [availableInterfaces, setAvailableInterfaces] = useState<NetworkInterfaceInfo[]>([]);
+  const [selectedInterface, setSelectedInterface] = useState<string>('Ethernet');
+
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimeoutRef = useRef<any>(null);
+  const lastPacketTimeRef = useRef<number>(Date.now());
 
   // Core telemetry states - strictly real backend data
   const [captureStats, setCaptureStats] = useState<CaptureStats>({
@@ -35,13 +49,13 @@ export function useLiveCapture(auditData?: any, setAuditData?: (data: any) => vo
 
   const [cryptoPosture, setCryptoPosture] = useState<CryptoPosture>({
     score: 0,
-    grade: 'WAITING' as any,
-    ikeVersion: { value: 'N/A' as any, status: 'warning' },
+    grade: 'STANDBY',
+    ikeVersion: { value: 'N/A', status: 'warning' },
     encryption: { value: 'N/A', status: 'warning' },
     integrity: { value: 'N/A', status: 'warning' },
     dhGroup: { value: 'N/A', status: 'warning' },
-    pfs: { value: 'DISABLED' as any, status: 'warning' },
-    mode: { value: 'TRANSPORT' as any, status: 'warning' },
+    pfs: { value: 'DISABLED', status: 'warning' },
+    mode: { value: 'N/A', status: 'warning' },
   });
 
   const [traffic, setTraffic] = useState<TrafficDistribution | null>(null);
@@ -49,44 +63,56 @@ export function useLiveCapture(auditData?: any, setAuditData?: (data: any) => vo
   const [threats, setThreats] = useState<ThreatEvent[]>([]);
   const [timeseries, setTimeseries] = useState<Array<{ time: string; pps: number }>>([]);
 
-  // Hydrate external auditData when passed, or inspect backend state once on startup
+  // 1. Fetch available interfaces and detect default on initial load
   useEffect(() => {
-    if (auditData) {
-      if (auditData.captureStats || auditData.stats) setCaptureStats(auditData.captureStats || auditData.stats);
-      if (auditData.cryptoPosture || auditData.posture) setCryptoPosture(auditData.cryptoPosture || auditData.posture);
-      if (auditData.traffic) setTraffic(auditData.traffic);
-      if (auditData.activeFlows || auditData.flows) setActiveFlows(auditData.activeFlows || auditData.flows);
-      if (auditData.threats) setThreats(auditData.threats);
-      if (auditData.timeseries) setTimeseries(auditData.timeseries);
-      if (auditData.name) setActiveProfileName(auditData.name);
-      setBackendError(null);
-    } else {
-      // One-time initial status check on load
-      fetch('http://localhost:8000/api/capture/telemetry')
-        .then(res => {
-          if (!res.ok) throw new Error("Backend offline");
-          return res.json();
-        })
-        .then(data => {
-          setBackendError(null);
-          if (data.isCapturing) {
-            setIsCapturing(true);
-            setActiveProfileName('LIVE WI-FI INTERFACE TELEMETRY');
-          }
-          if (data.captureStats || data.stats) setCaptureStats(data.captureStats || data.stats);
-          if (data.cryptoPosture || data.posture) setCryptoPosture(data.cryptoPosture || data.posture);
-          if (data.activeFlows || data.flows) setActiveFlows(data.activeFlows || data.flows);
-          if (data.threats) setThreats(data.threats);
-          if (data.traffic && (data.stats?.packets > 0 || data.captureStats?.packets > 0)) setTraffic(data.traffic);
-          if (data.timeseries && data.timeseries.length > 0) setTimeseries(data.timeseries);
-        })
-        .catch(() => {
-          setBackendError("Backend Offline - Check FastAPI Server on http://localhost:8000");
-        });
-    }
-  }, [auditData]);
+    fetch('http://localhost:8000/api/interfaces')
+      .then(res => {
+        if (!res.ok) throw new Error("Failed to fetch interfaces");
+        return res.json();
+      })
+      .then(data => {
+        const list: NetworkInterfaceInfo[] = Array.isArray(data) ? data : (data.interfaces || []);
+        if (list.length > 0) {
+          setAvailableInterfaces(list);
+          const defaultIface = list.find(i => i.is_default) || list[0];
+          setSelectedInterface(data.current || defaultIface.name);
+        }
+      })
+      .catch(err => {
+        console.warn("Could not query interfaces:", err);
+      });
+  }, []);
 
-  // Duration counter incremented every second while live capture is active
+  // 2. Initial backend status check on load
+  useEffect(() => {
+    fetch('http://localhost:8000/api/capture/telemetry')
+      .then(res => {
+        if (!res.ok) throw new Error("Backend offline");
+        return res.json();
+      })
+      .then(data => {
+        setBackendError(null);
+        if (data.interface) {
+          setSelectedInterface(data.interface);
+        }
+        if (data.isCapturing) {
+          setIsCapturing(true);
+          const ifaceName = (data.interface || 'Ethernet').toUpperCase();
+          setActiveProfileName(`LIVE ${ifaceName} INTERFACE TELEMETRY`);
+        }
+        if (data.captureStats || data.stats) setCaptureStats(data.captureStats || data.stats);
+        if (data.cryptoPosture || data.posture) setCryptoPosture(data.cryptoPosture || data.posture);
+        if (data.activeFlows || data.flows) setActiveFlows(data.activeFlows || data.flows);
+        if (data.threats) setThreats(data.threats);
+        if (data.traffic && (data.stats?.packets > 0 || data.captureStats?.packets > 0)) setTraffic(data.traffic);
+        if (data.timeseries && data.timeseries.length > 0) setTimeseries(data.timeseries);
+      })
+      .catch(() => {
+        setBackendError("Backend Offline - Check FastAPI Server on http://localhost:8000");
+      });
+  }, []);
+
+  // 3. Duration counter incremented every second while live capture is active
   useEffect(() => {
     let timer: any = null;
     if (isCapturing) {
@@ -97,7 +123,7 @@ export function useLiveCapture(auditData?: any, setAuditData?: (data: any) => vo
     };
   }, [isCapturing]);
 
-  // Rate-limited WebSocket live telemetry stream (500ms broadcast from FastAPI)
+  // 4. Rate-limited WebSocket live telemetry stream (500ms broadcast from FastAPI)
   useEffect(() => {
     if (!isCapturing) {
       if (reconnectTimeoutRef.current) {
@@ -129,6 +155,7 @@ export function useLiveCapture(auditData?: any, setAuditData?: (data: any) => vo
           if (!isMounted) return;
           try {
             const data = JSON.parse(event.data);
+            lastPacketTimeRef.current = Date.now();
             if (data.captureStats || data.stats) {
               setCaptureStats(data.captureStats || data.stats);
             }
@@ -181,8 +208,30 @@ export function useLiveCapture(auditData?: any, setAuditData?: (data: any) => vo
 
     connectWebSocket();
 
+    // 5. Active Heartbeat Polling Fallback (ensures telemetry stream never freezes)
+    const heartbeatInterval = setInterval(async () => {
+      if (!isCapturing || !isMounted) return;
+      try {
+        const res = await fetch('http://localhost:8000/api/capture/telemetry');
+        if (res.ok) {
+          const data = await res.json();
+          // Update telemetry from fallback heartbeat if WebSocket was delayed
+          if (Date.now() - lastPacketTimeRef.current > 1500) {
+            if (data.captureStats || data.stats) setCaptureStats(data.captureStats || data.stats);
+            if (data.cryptoPosture || data.posture) setCryptoPosture(data.cryptoPosture || data.posture);
+            if (data.activeFlows || data.flows) setActiveFlows(data.activeFlows || data.flows);
+            if (data.threats) setThreats(data.threats);
+            if (data.timeseries && data.timeseries.length > 0) setTimeseries(data.timeseries);
+          }
+        }
+      } catch {
+        // Heartbeat failure ignored if backend temporarily busy
+      }
+    }, 1500);
+
     return () => {
       isMounted = false;
+      clearInterval(heartbeatInterval);
       if (reconnectTimeoutRef.current) {
         clearTimeout(reconnectTimeoutRef.current);
         reconnectTimeoutRef.current = null;
@@ -194,26 +243,31 @@ export function useLiveCapture(auditData?: any, setAuditData?: (data: any) => vo
     };
   }, [isCapturing]);
 
-  const startLiveCapture = useCallback(async () => {
+  // 6. Start Live Capture with specified interface
+  const startLiveCapture = useCallback(async (customInterface?: string) => {
+    const ifaceToUse = customInterface || selectedInterface || 'Ethernet';
     try {
       setBackendError(null);
       const res = await fetch('http://localhost:8000/api/capture/start', { 
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ interface: 'Wi-Fi' })
+        body: JSON.stringify({ interface: ifaceToUse })
       });
       if (!res.ok) {
         throw new Error(`Backend error: ${res.status}`);
       }
+      const data = await res.json();
       setIsCapturing(true);
-      setActiveProfileName('LIVE WI-FI INTERFACE TELEMETRY');
+      if (data.interface) setSelectedInterface(data.interface);
+      setActiveProfileName(`LIVE ${(data.interface || ifaceToUse).toUpperCase()} INTERFACE TELEMETRY`);
     } catch (err) {
       console.error("Backend unreachable:", err);
       setBackendError("Backend unreachable: http://localhost:8000");
       setIsCapturing(false);
     }
-  }, []);
+  }, [selectedInterface]);
 
+  // 7. Stop Live Capture
   const stopLiveCapture = useCallback(async () => {
     if (reconnectTimeoutRef.current) {
       clearTimeout(reconnectTimeoutRef.current);
@@ -234,21 +288,55 @@ export function useLiveCapture(auditData?: any, setAuditData?: (data: any) => vo
     }
   }, []);
 
+  // 8. Dynamic Interface Switcher with Re-binding
+  const switchInterface = useCallback(async (newInterface: string) => {
+    setSelectedInterface(newInterface);
+    try {
+      setBackendError(null);
+      const res = await fetch('http://localhost:8000/api/live/set-interface', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ interface: newInterface })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        // Reset live counters and buffer for the new interface
+        setCaptureStats({ packets: 0, packetsPerSec: 0, flows: 0, sessions: 0 });
+        setTimeseries([]);
+        if (data.isCapturing) {
+          setIsCapturing(true);
+          setActiveProfileName(`LIVE ${newInterface.toUpperCase()} INTERFACE TELEMETRY`);
+        }
+      }
+    } catch (err) {
+      console.warn("Error setting interface:", err);
+    }
+  }, []);
+
+  // 9. Reset Telemetry Buffer
   const handleResetToZero = useCallback(async () => {
+    try {
+      // 1. Send hard flush command to FastAPI backend
+      await fetch('http://localhost:8000/api/capture/reset', { method: 'POST' });
+    } catch (err) {
+      console.warn("Notice: could not reach /api/capture/reset:", err);
+    }
+
     if (isCapturing) {
       await stopLiveCapture();
     }
+
     setDuration(0);
     setCaptureStats({ packets: 0, packetsPerSec: 0, flows: 0, sessions: 0 });
     setCryptoPosture({
       score: 0,
-      grade: 'WAITING' as any,
-      ikeVersion: { value: 'N/A' as any, status: 'warning' },
+      grade: 'STANDBY',
+      ikeVersion: { value: 'N/A', status: 'warning' },
       encryption: { value: 'N/A', status: 'warning' },
       integrity: { value: 'N/A', status: 'warning' },
       dhGroup: { value: 'N/A', status: 'warning' },
-      pfs: { value: 'DISABLED' as any, status: 'warning' },
-      mode: { value: 'TRANSPORT' as any, status: 'warning' },
+      pfs: { value: 'DISABLED', status: 'warning' },
+      mode: { value: 'N/A', status: 'warning' },
     });
     setTraffic(null);
     setActiveFlows([]);
@@ -256,8 +344,7 @@ export function useLiveCapture(auditData?: any, setAuditData?: (data: any) => vo
     setTimeseries([]);
     setActiveProfileName(null);
     setBackendError(null);
-    if (setAuditData) setAuditData(null);
-  }, [isCapturing, stopLiveCapture, setAuditData]);
+  }, [isCapturing, stopLiveCapture]);
 
   const formatDuration = (seconds: number) => {
     const h = Math.floor(seconds / 3600).toString().padStart(2, '0');
@@ -273,6 +360,9 @@ export function useLiveCapture(auditData?: any, setAuditData?: (data: any) => vo
     activeProfileName,
     backendError,
     setBackendError,
+    availableInterfaces,
+    selectedInterface,
+    switchInterface,
     captureStats,
     cryptoPosture,
     traffic,

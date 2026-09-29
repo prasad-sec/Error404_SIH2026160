@@ -66,8 +66,8 @@ export default function ExportModal({ isOpen, onClose, data }) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fadeIn">
-      <div className="relative w-full max-w-2xl rounded-xl bg-[#090e1a] border border-cyan-500/50 shadow-[0_0_40px_rgba(6,182,212,0.25)] p-6 overflow-hidden">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fadeIn">
+      <div className="relative w-full max-w-2xl rounded-xl bg-black/80 backdrop-blur-md border border-white/10 shadow-[0_0_40px_rgba(6,182,212,0.25)] p-6 overflow-hidden">
         {/* Header */}
         <div className="flex items-center justify-between pb-3 border-b border-slate-800">
           <div className="flex items-center gap-2">

@@ -1,4 +1,4 @@
 """Pydantic models module for Project RAKSHAK."""
-from .schemas import CaptureStartRequest, RemediationRequest, RemediationResponse
+from .schemas import CaptureStartRequest, SetInterfaceRequest, RemediationRequest, RemediationResponse
 
-__all__ = ["CaptureStartRequest", "RemediationRequest", "RemediationResponse"]
+__all__ = ["CaptureStartRequest", "SetInterfaceRequest", "RemediationRequest", "RemediationResponse"]

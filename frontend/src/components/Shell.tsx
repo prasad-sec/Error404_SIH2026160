@@ -10,9 +10,10 @@ import {
   Square,
   RotateCcw,
   Terminal,
-  Cpu
+  Cpu,
+  Network,
+  ChevronDown
 } from 'lucide-react';
-import ParticleNetwork from './ParticleNetwork';
 import Phase1Dashboard from './dashboard/Phase1Dashboard';
 import LandingWorkspace from './LandingWorkspace';
 import ForensicReportView from './ForensicReportView';
@@ -23,13 +24,16 @@ export default function Shell() {
   const [auditData, setAuditData] = useState<any>(null);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
 
-  // Centralized live capture telemetry hook
-  const liveCapture = useLiveCapture(auditData, setAuditData);
+  // Centralized isolated live capture telemetry hook
+  const liveCapture = useLiveCapture();
   const {
     isCapturing,
     duration,
     formatDuration,
     activeProfileName,
+    selectedInterface,
+    availableInterfaces,
+    switchInterface,
     startLiveCapture,
     stopLiveCapture,
     handleResetToZero,
@@ -42,11 +46,8 @@ export default function Shell() {
   };
 
   return (
-    <div className="relative min-h-screen w-full bg-black text-slate-200 overflow-x-hidden selection:bg-cyan-500/20 selection:text-cyan-200 font-sans">
+    <div className="relative min-h-screen w-full bg-transparent text-slate-200 overflow-x-hidden selection:bg-cyan-500/20 selection:text-cyan-200 font-sans">
       
-      {/* 1. GLOBAL VOID PARTICLES (z-0) */}
-      <ParticleNetwork />
-
       {/* 2. FLOATING GLASSMORPHIC COLLAPSIBLE SIDEBAR DRAWER */}
       {/* Backdrop overlay */}
       {isSidebarOpen && (
@@ -72,7 +73,8 @@ export default function Shell() {
             </div>
             <div>
               <div className="text-base font-mono font-black tracking-[0.25em] text-white">RAKSHAK</div>
-              <div className="text-[9px] font-mono text-cyan-400/80 uppercase tracking-widest">Passive IPsec Forensics</div>
+              <div className="text-[10px] font-mono text-cyan-300 font-bold uppercase tracking-[0.2em]">SURAKSHA • VIGYAN • NIDHANA</div>
+              <div className="text-[8px] font-mono text-cyan-400/70 uppercase tracking-wider">Sovereign Cryptographic Intelligence &amp; IPsec Forensics</div>
             </div>
           </div>
           <button 
@@ -91,8 +93,7 @@ export default function Shell() {
           </div>
           {[
             { id: 'Dashboard', icon: LayoutDashboard, label: 'Live SOC Dashboard' },
-            { id: 'PCAP Analysis', icon: FileText, label: 'Offline PCAP Ingestion' },
-            { id: 'Reports', icon: BarChart, label: 'Forensic Dossier Report' }
+            { id: 'PCAP Analysis', icon: FileText, label: 'Offline PCAP Ingestion' }
           ].map(tab => {
             const isActive = activeTab === tab.id;
             return (
@@ -152,15 +153,20 @@ export default function Shell() {
             <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-cyan-400"></span>
           </button>
 
-          {/* Brand Title and Subtle Tagline */}
-          <div className="flex items-baseline gap-2.5 min-w-0">
+          {/* Brand Title and Universal Tagline */}
+          <div className="flex items-center gap-3 min-w-0">
             <span className="text-base sm:text-lg font-mono font-black tracking-[0.25em] text-white shrink-0">
               RAKSHAK
             </span>
             <span className="text-white/20 font-mono text-xs hidden sm:inline">/</span>
-            <span className="text-[10px] font-mono tracking-widest text-cyan-400/80 uppercase hidden sm:inline truncate">
-              PASSIVE IPSEC FORENSICS
-            </span>
+            <div className="flex flex-col min-w-0">
+              <span className="text-[11px] font-mono tracking-[0.25em] text-cyan-300 font-bold uppercase truncate">
+                SURAKSHA • VIGYAN • NIDHANA
+              </span>
+              <span className="text-[9px] font-mono tracking-wider text-cyan-400/70 uppercase hidden md:inline truncate">
+                Sovereign Cryptographic Intelligence &amp; IPsec Forensics
+              </span>
+            </div>
           </div>
 
           {/* Active Profile Pill if Loaded */}
@@ -188,10 +194,33 @@ export default function Shell() {
             </div>
           )}
 
-          {/* Network Interface Chip: Displayed ONCE */}
-          <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/[0.03] border border-white/[0.08] text-[11px] font-mono text-slate-300 shadow-sm">
-            <Wifi className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-            <span className="tracking-wider">[ IFACE: Wi-Fi ]</span>
+          {/* Dynamic Network Interface Selector Dropdown */}
+          <div className="relative flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/[0.04] border border-white/[0.12] hover:border-cyan-500/40 text-[11px] font-mono text-slate-200 transition-colors shadow-sm">
+            {selectedInterface.toLowerCase().includes('wi-fi') || selectedInterface.toLowerCase().includes('wireless') ? (
+              <Wifi className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+            ) : (
+              <Network className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+            )}
+            <span className="text-slate-400 text-[10px] uppercase font-bold tracking-wider hidden md:inline">IFACE:</span>
+            <select
+              value={selectedInterface}
+              onChange={(e) => switchInterface(e.target.value)}
+              className="bg-transparent text-cyan-300 font-semibold focus:outline-none cursor-pointer text-[11px] font-mono pr-2"
+              title="Select network interface for live packet capture"
+            >
+              {availableInterfaces.length > 0 ? (
+                availableInterfaces.map(iface => (
+                  <option key={iface.name} value={iface.name} className="bg-slate-950 text-slate-200">
+                    {iface.name} {iface.is_default ? '(Default)' : ''} {iface.ip ? `[${iface.ip}]` : ''}
+                  </option>
+                ))
+              ) : (
+                <option value={selectedInterface} className="bg-slate-950 text-slate-200">
+                  {selectedInterface} (Active)
+                </option>
+              )}
+            </select>
+            <ChevronDown className="w-3 h-3 text-slate-400 pointer-events-none -ml-1" />
           </div>
 
           {/* Compact Glowing Pill Button for START / STOP Capture */}
@@ -206,9 +235,9 @@ export default function Shell() {
             </button>
           ) : (
             <button
-              onClick={startLiveCapture}
+              onClick={() => startLiveCapture()}
               className="flex items-center gap-2 px-4 py-1.5 rounded-full bg-black/60 hover:bg-cyan-950/40 text-cyan-400 border border-cyan-500/50 hover:border-cyan-400 shadow-[0_0_15px_rgba(6,182,212,0.25)] text-xs font-mono font-semibold tracking-wider transition-all duration-200 cursor-pointer group"
-              title="Spawn background Scapy sniffing thread on Wi-Fi"
+              title={`Spawn background Scapy sniffing thread on ${selectedInterface}`}
             >
               <Play className="w-3 h-3 fill-cyan-400 group-hover:scale-110 transition-transform shrink-0" />
               <span>START LIVE CAPTURE</span>
@@ -243,13 +272,6 @@ export default function Shell() {
             auditData={auditData}
             onBeginInvestigation={handleInvestigation} 
             onNavigateTab={(tab: string) => setActiveTab(tab)}
-          />
-        )}
-        {activeTab === 'Reports' && (
-          <ForensicReportView 
-            auditData={auditData}
-            onNavigateTab={(tab: string) => setActiveTab(tab)}
-            onReset={handleResetToZero}
           />
         )}
       </main>

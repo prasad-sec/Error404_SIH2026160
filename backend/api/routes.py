@@ -11,9 +11,9 @@ import uuid
 from typing import Optional
 
 from core.config import logger
-from models.schemas import CaptureStartRequest, RemediationRequest, RemediationResponse
+from models.schemas import CaptureStartRequest, SetInterfaceRequest, RemediationRequest, RemediationResponse
 from services.pcap_parser import analyze_pcap
-from services.live_sniffer import capture_engine
+from services.live_sniffer import capture_engine, get_available_interfaces
 from services.ai_engine import generate_remediation_playbook
 
 router = APIRouter(prefix="/api", tags=["RAKSHAK Forensics"])
@@ -25,7 +25,37 @@ async def health_check():
     return {
         "status": "healthy",
         "isCapturing": capture_engine.is_capturing,
+        "interface": capture_engine.interface,
         "totalPackets": capture_engine.packets
+    }
+
+
+@router.get("/interfaces")
+async def list_interfaces():
+    """
+    Returns list of active, connected network interfaces.
+    Identifies default gateway adapter (e.g. Ethernet).
+    """
+    ifaces = get_available_interfaces()
+    return {
+        "status": "success",
+        "current": capture_engine.interface,
+        "interfaces": ifaces
+    }
+
+
+@router.post("/live/set-interface")
+async def set_interface_endpoint(req: SetInterfaceRequest):
+    """
+    Dynamically switches the active network interface adapter.
+    Resets the live packet counter and rebinds Scapy sniffing thread.
+    """
+    capture_engine.set_interface(req.interface)
+    return {
+        "status": "success",
+        "message": f"Active interface changed to {req.interface}",
+        "interface": capture_engine.interface,
+        "isCapturing": capture_engine.is_capturing
     }
 
 
@@ -35,11 +65,12 @@ async def start_live_capture(req: Optional[CaptureStartRequest] = None):
     Spawns background daemon thread running Scapy sniff() on network interface
     to passively capture IPsec ESP and IKE control handshakes.
     """
-    iface = req.interface if req else "Wi-Fi"
+    iface = req.interface if (req and req.interface) else capture_engine.interface
     capture_engine.start(interface=iface)
     return {
         "status": "success",
-        "message": f"Live IPsec packet capture started on interface: {iface}",
+        "message": f"Live IPsec packet capture started on interface: {capture_engine.interface}",
+        "interface": capture_engine.interface,
         "isCapturing": True
     }
 
@@ -53,6 +84,21 @@ async def stop_live_capture():
         "message": "Live IPsec packet capture halted.",
         "isCapturing": False,
         "totalPacketsCaptured": capture_engine.packets
+    }
+
+
+@router.post("/capture/reset")
+async def reset_live_capture():
+    """
+    Hard reset: clears all live packet counters, IPsec flows, IKE sessions,
+    threat events, time-series graphs, and resets cryptographic posture to STANDBY (0/100).
+    """
+    capture_engine.reset()
+    return {
+        "status": "success",
+        "message": "Live capture telemetry and internal packet queues reset to zero.",
+        "isCapturing": False,
+        "telemetry": capture_engine.get_telemetry()
     }
 
 

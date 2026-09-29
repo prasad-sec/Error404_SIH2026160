@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { 
   ShieldCheck, 
   CheckCircle2, 
@@ -16,6 +16,7 @@ import {
 } from './Phase2Extensions';
 import { useLiveCapture, type LiveCaptureHook } from '../../hooks/useLiveCapture';
 import { FileText } from 'lucide-react';
+import ForensicReportView from '../ForensicReportView';
 
 interface Phase1DashboardProps {
   auditData?: any;
@@ -31,12 +32,13 @@ export default function Phase1Dashboard({
   onNavigateTab
 }: Phase1DashboardProps) {
   // If parent Shell provides the centralized hook, use it; otherwise fallback
-  const fallbackLiveCapture = useLiveCapture(auditData, setAuditData);
+  const fallbackLiveCapture = useLiveCapture();
   const liveCapture = externalLiveCapture || fallbackLiveCapture;
 
   const {
     isCapturing,
     activeProfileName,
+    selectedInterface,
     backendError,
     setBackendError,
     captureStats: stats,
@@ -48,14 +50,51 @@ export default function Phase1Dashboard({
     handleResetToZero
   } = liveCapture;
 
-  const isScanningZeroState = isCapturing && stats.packets === 0;
+  const [showReport, setShowReport] = useState(false);
+
+  if (showReport) {
+    const currentTelemetry = {
+      status: stats.flows > 0 || stats.sessions > 0 ? "IPSEC_DETECTED" : "NO_IPSEC_TRAFFIC",
+      filename: `LIVE_CAPTURE_${selectedInterface}_${new Date().toISOString().slice(0, 10)}`,
+      stats: stats,
+      flows: activeFlows,
+      threats: threatEvents,
+      posture: posture
+    };
+    return (
+      <div className="w-full relative z-10 animate-fadeIn">
+        <ForensicReportView 
+          data={currentTelemetry} 
+          onClose={() => setShowReport(false)} 
+        />
+      </div>
+    );
+  }
+
+  const isZeroState = stats.flows === 0 && stats.sessions === 0;
+  const isScanningZeroState = isCapturing && isZeroState;
+
+  const getParamDisplay = (label: string, data?: { value: string; status: string }) => {
+    if (isZeroState || !isCapturing) {
+      if (label === 'PFS') return { value: 'DISABLED', status: 'warning' };
+      return { value: 'N/A', status: 'warning' };
+    }
+    let val = data?.value || (label === 'PFS' ? 'DISABLED' : 'N/A');
+    if (label === 'MODE' && val === 'TRANSPORT' && stats.flows === 0) {
+      val = 'N/A';
+    }
+    return {
+      value: val,
+      status: data?.status || 'warning'
+    };
+  };
 
   const StatusIcon = ({ status }: { status: string }) => {
     switch (status) {
       case 'secure': return <CheckCircle2 className="w-4 h-4 text-emerald-400" />;
-      case 'warning': return <AlertTriangle className="w-4 h-4 text-amber-400" />;
+      case 'warning': return <AlertTriangle className="w-4 h-4 text-amber-400/80" />;
       case 'critical': return <XCircle className="w-4 h-4 text-rose-400" />;
-      default: return null;
+      default: return <AlertTriangle className="w-4 h-4 text-slate-500" />;
     }
   };
 
@@ -110,12 +149,12 @@ export default function Phase1Dashboard({
       )}
 
       {/* Real Backend Source & Reset Bar */}
-      <div className="bg-white/[0.02] backdrop-blur-xl border border-white/[0.07] shadow-2xl rounded-xl p-3 px-5 flex flex-wrap items-center justify-between gap-3 text-xs font-mono">
+      <div className="bg-black/60 backdrop-blur-md border border-white/10 shadow-2xl rounded-xl p-3 px-5 flex flex-wrap items-center justify-between gap-3 text-xs font-mono">
         <div className="flex items-center gap-2.5 text-slate-400">
           <Activity className="w-4 h-4 text-cyan-400 shrink-0" />
           <span className="font-semibold uppercase tracking-wider text-slate-400 text-[11px]">Telemetry Source:</span>
           <span className="text-cyan-300 font-bold">
-            {isCapturing ? "LIVE FASTAPI SCAPY ENGINE (http://localhost:8000)" : activeProfileName ? activeProfileName : "PASSIVE INTERFACE READY"}
+            {isCapturing ? `LIVE ${(selectedInterface || 'Ethernet').toUpperCase()} SCAPY ENGINE (http://localhost:8000)` : activeProfileName ? activeProfileName : "PASSIVE INTERFACE READY"}
           </span>
           {isCapturing && (
             <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-cyan-500/10 border border-cyan-500/25 text-[10px] text-cyan-400 font-bold">
@@ -126,14 +165,14 @@ export default function Phase1Dashboard({
         </div>
 
         <div className="flex items-center gap-2.5">
-          {onNavigateTab && (
+          {stats.flows > 0 && (
             <button
-              onClick={() => onNavigateTab('Reports')}
+              onClick={() => setShowReport(true)}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-500/30 text-cyan-300 hover:text-cyan-200 transition-all text-[11px] cursor-pointer font-bold shadow-[0_0_12px_rgba(6,182,212,0.15)]"
               title="Open the AI-reasoned Forensic Dossier Report"
             >
               <FileText className="w-3.5 h-3.5 text-cyan-400" />
-              <span>FORENSIC DOSSIER</span>
+              <span>GENERATE AUDIT REPORT</span>
             </button>
           )}
 
@@ -158,7 +197,7 @@ export default function Phase1Dashboard({
         ].map((item, i) => (
           <div 
             key={i} 
-            className="bg-white/[0.02] backdrop-blur-xl border border-white/[0.07] shadow-2xl rounded-xl p-5 flex flex-col justify-center hover:border-cyan-500/30 transition-all duration-300 group"
+            className="bg-black/60 backdrop-blur-md border border-white/10 shadow-2xl rounded-xl p-5 flex flex-col justify-center hover:border-cyan-500/30 transition-all duration-300 group"
           >
             <div className="text-[10px] text-slate-400 font-mono tracking-widest uppercase mb-1.5 flex items-center justify-between">
               <span>{item.label}</span>
@@ -173,7 +212,7 @@ export default function Phase1Dashboard({
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         
         {/* Left: Cryptographic Posture Card */}
-        <div className="bg-white/[0.02] backdrop-blur-xl border border-white/[0.07] shadow-2xl rounded-xl p-6 flex flex-col">
+        <div className="bg-black/60 backdrop-blur-md border border-white/10 shadow-2xl rounded-xl p-6 flex flex-col">
           <div className="flex items-center justify-between mb-4">
             <div className="flex items-center gap-2">
               <ShieldCheck className="w-5 h-5 text-cyan-400" />
@@ -195,11 +234,11 @@ export default function Phase1Dashboard({
                 </div>
                 <div>
                   <div className="text-sm font-mono font-bold text-cyan-300 tracking-wider flex items-center gap-2">
-                    SCANNING INTERFACE...
+                    LISTENING ON {(selectedInterface || 'Ethernet').toUpperCase()}...
                     <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse"></span>
                   </div>
                   <div className="text-[11px] font-mono text-slate-400 mt-0.5">
-                    AWAITING IPSEC HANDSHAKE
+                    (Awaiting IPsec/ESP traffic)
                   </div>
                 </div>
               </div>
@@ -213,11 +252,11 @@ export default function Phase1Dashboard({
           ) : (
             <div className="flex items-center gap-6 mb-6 bg-white/[0.02] rounded-xl p-4 border border-white/[0.06]">
               <div className="text-4xl font-mono font-light text-white">
-                {posture.score} <span className="text-xl text-slate-500">/ 100</span>
+                {isZeroState ? 0 : posture.score} <span className="text-xl text-slate-500">/ 100</span>
               </div>
               <div className="h-10 w-px bg-white/[0.08]"></div>
               <div>
-                {getGradeBadge(posture.grade, posture.score)}
+                {getGradeBadge(isZeroState ? 'STANDBY' : posture.grade, isZeroState ? 0 : posture.score)}
               </div>
             </div>
           )}
@@ -231,42 +270,36 @@ export default function Phase1Dashboard({
               { label: 'DH GROUP', data: posture.dhGroup },
               { label: 'PFS', data: posture.pfs },
               { label: 'MODE', data: posture.mode },
-            ].map((item, i) => (
-              <div key={i} className="flex items-center justify-between py-2 border-b border-white/[0.04] last:border-0">
-                <span className="text-xs font-mono text-slate-400 tracking-wider">{item.label}</span>
-                <div className="flex items-center gap-3">
-                  {isScanningZeroState ? (
-                    <span className="text-xs font-mono text-cyan-400/80 flex items-center gap-1.5">
-                      <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse"></span>
-                      AWAITING HANDSHAKE
-                    </span>
-                  ) : (
-                    <>
-                      <span className="text-sm font-mono text-slate-200">{item.data?.value || 'N/A'}</span>
-                      <StatusIcon status={item.data?.status || 'warning'} />
-                    </>
-                  )}
+            ].map((item, i) => {
+              const display = getParamDisplay(item.label, item.data);
+              return (
+                <div key={i} className="flex items-center justify-between py-2 border-b border-white/[0.04] last:border-0">
+                  <span className="text-xs font-mono text-slate-400 tracking-wider">{item.label}</span>
+                  <div className="flex items-center gap-3">
+                    <span className="text-sm font-mono text-slate-200">{display.value}</span>
+                    <StatusIcon status={display.status} />
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
 
         {/* Right: Traffic Classification Card */}
-        <div className="bg-white/[0.02] backdrop-blur-xl border border-white/[0.07] shadow-2xl rounded-xl p-6 flex flex-col">
+        <div className="bg-black/60 backdrop-blur-md border border-white/10 shadow-2xl rounded-xl p-6 flex flex-col">
           <div className="flex justify-between items-center mb-2">
             <div className="flex items-center gap-2">
               <Network className="w-5 h-5 text-cyan-400" />
               <h3 className="font-bold tracking-wide uppercase text-sm text-white font-mono">TRAFFIC CLASSIFICATION</h3>
             </div>
             <span className={`px-2.5 py-0.5 rounded-full border text-[10px] font-mono tracking-widest ${
-              trafficDistribution && stats.packets > 0
-                ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30 font-bold' 
+              isCapturing && (stats.flows === 0 && stats.sessions === 0)
+                ? 'bg-amber-500/20 text-amber-400 border-amber-500/30 font-bold'
                 : isCapturing
-                ? 'bg-cyan-500/10 text-cyan-400 border-cyan-500/30 animate-pulse font-bold'
+                ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30 font-bold' 
                 : 'bg-white/[0.03] text-slate-400 border-white/[0.08]'
             }`}>
-              {trafficDistribution && stats.packets > 0 ? 'INFERRED' : isCapturing ? 'SCANNING' : 'IDLE'}
+              {isCapturing && (stats.flows === 0 && stats.sessions === 0) ? 'STANDBY' : isCapturing ? 'ACTIVE' : 'IDLE'}
             </span>
           </div>
           <p className="text-xs text-slate-400 mb-6 font-mono">
@@ -274,7 +307,7 @@ export default function Phase1Dashboard({
           </p>
 
           {/* Segmented visual progress distribution OR Scanning Zero-State */}
-          {trafficDistribution && stats.packets > 0 ? (
+          {trafficDistribution && isCapturing ? (
             <div className="flex-1 flex flex-col justify-between gap-6">
               
               {/* Stacked Progress Bar */}
@@ -349,31 +382,6 @@ export default function Phase1Dashboard({
                 </div>
               </div>
 
-            </div>
-          ) : isScanningZeroState ? (
-            /* Scanning Zero-State with Sonar/Radar Pulse */
-            <div className="flex-1 flex flex-col items-center justify-center border border-white/[0.06] rounded-xl p-8 text-center bg-white/[0.01] relative overflow-hidden">
-              <div className="relative flex items-center justify-center w-24 h-24 mb-4">
-                <div className="absolute inset-0 rounded-full border border-cyan-500/20 animate-ping opacity-35"></div>
-                <div className="absolute inset-2 rounded-full border border-cyan-500/30 animate-pulse"></div>
-                <div className="w-12 h-12 rounded-full bg-cyan-500/10 border border-cyan-500/40 flex items-center justify-center shadow-[0_0_20px_rgba(6,182,212,0.2)]">
-                  <Network className="w-6 h-6 text-cyan-400 animate-pulse" />
-                </div>
-              </div>
-              <div className="text-sm font-mono font-bold uppercase tracking-widest text-cyan-300 mb-1 flex items-center gap-2">
-                SCANNING INTERFACE...
-                <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-ping"></span>
-              </div>
-              <div className="text-xs font-mono text-slate-300 font-semibold mb-1">
-                AWAITING IPSEC HANDSHAKE
-              </div>
-              <p className="text-[11px] font-mono text-slate-400 max-w-sm mb-3">
-                Passively sniffing interface Wi-Fi for IPsec tunnels. Classification will dynamically engage upon encrypted ESP payload detection.
-              </p>
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-500/10 border border-cyan-500/20 text-[10px] font-mono text-cyan-400">
-                <Radio className="w-3 h-3 text-cyan-400 animate-spin" />
-                ZERO ESP DECRYPTION REQUIRED
-              </div>
             </div>
           ) : (
             /* Standby Idle State */
