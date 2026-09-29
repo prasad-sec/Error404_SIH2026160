@@ -70,6 +70,7 @@ class CaptureStartRequest(BaseModel):
     interface: Optional[str] = "Wi-Fi"
 
 class RemediationRequest(BaseModel):
+    filename: str = "unknown.pcap"
     score: int
     threats: List[Any] = []
     posture: Dict[str, Any] = {}
@@ -547,19 +548,29 @@ async def generate_remediation_endpoint(req: RemediationRequest):
 
     system_prompt = (
         "You are an elite NTRO Cybersecurity AI specialist in passive IPsec cryptanalysis, "
-        "nation-state adversary defenses, and NIST SP 800-77 Rev. 1 compliance. "
-        "Output must be strictly formatted into exactly these three sections:\n"
-        "1. ROOT CAUSE SUMMARY (exactly 2 sentences)\n"
-        "2. REQUIRED ACTIONS (bullet points)\n"
-        "3. CONFIGURATION PATCH (syntactically valid strongSwan ipsec.conf syntax)"
+        "nation-state adversary defenses, and NIST SP 800-77 Rev. 1 compliance."
     )
 
+    ike_ver = req.posture.get("ikeVersion", {}).get("value", "Unknown")
+    cipher = req.posture.get("encryption", {}).get("value", "Unknown")
+    dh_group = req.posture.get("dhGroup", {}).get("value", "Unknown")
+    integrity = req.posture.get("integrity", {}).get("value", "Unknown")
+    pfs = req.posture.get("pfs", {}).get("value", "Unknown")
+
     user_prompt = (
-        f"Cryptographic Telemetry:\n"
-        f"- Posture Score: {req.score}/100\n"
-        f"- Posture Details: {json.dumps(req.posture)}\n"
-        f"- Threats: {json.dumps(req.threats)}\n\n"
-        f"Generate the 3-section remediation playbook."
+        f"Analyze this captured IPsec trace:\n"
+        f" - File: {req.filename}\n"
+        f" - IKE Version: {ike_ver}\n"
+        f" - Cipher: {cipher}\n"
+        f" - DH Group: {dh_group}\n"
+        f" - Integrity: {integrity}\n"
+        f" - PFS Status: {pfs}\n"
+        f" - Detected Threats: {json.dumps(req.threats)}\n"
+        f" - Calculated Score: {req.score}/100\n\n"
+        f"Provide a professional NTRO forensic assessment:\n"
+        f"1. ROOT CAUSE: 2 sentences explaining why this configuration passed or failed NIST SP 800-77r1.\n"
+        f"2. TACTICAL REMEDIATION: Bulleted action items.\n"
+        f"3. CONFIGURATION PATCH: Exact strongSwan (ipsec.conf / swanctl.conf) block fixing detected flaws."
     )
 
     try:

@@ -160,3 +160,44 @@
 .custom-scrollbar::-webkit-scrollbar-thumb:hover {
   background: rgba(6, 182, 212, 0.4);
 }
+
+@media print {
+  @page {
+    size: auto;
+    margin: 20mm;
+  }
+
+  body {
+    background: white !important;
+    color: black !important;
+  }
+
+  /* Hide global navigation bar, sidebar, canvas particles, and all interactive buttons */
+  header, nav, aside, .sidebar, .top-bar, button, [role="button"], input, form, canvas {
+    display: none !important;
+  }
+  
+  main {
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  /* Ensure the main audit table and AI text block expand to width: 100% and avoid page break */
+  .audit-table, .ai-playbook-block, table, pre, section {
+    width: 100% !important;
+    max-width: 100% !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
+
+  .status-pass {
+    color: #15803d !important;
+  }
+
+  .status-fail {
+    color: #b91c1c !important;
+  }
+}
+
