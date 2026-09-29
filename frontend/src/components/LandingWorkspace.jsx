@@ -12,32 +12,252 @@ import {
 } from 'lucide-react';
 import ForensicReportView from './ForensicReportView';
 
+// Preloaded NTRO Testbed Benchmark Datasets (No duplicate mock files)
+const BENCHMARK_DATASETS = {
+  vulnerableIkev1: {
+    name: 'ntro_testbed_vulnerable_ikev1.pcap',
+    stats: {
+      packets: 14820,
+      packetsPerSec: 148,
+      flows: 4,
+      sessions: 4,
+      bytes: 12845000
+    },
+    posture: {
+      score: 38,
+      grade: 'CRITICAL',
+      ikeVersion: { value: 'IKEv1', status: 'critical' },
+      encryption: { value: '3DES-CBC', status: 'critical' },
+      integrity: { value: 'HMAC-MD5-96', status: 'critical' },
+      dhGroup: { value: 'Group 2 (MODP 1024-bit)', status: 'critical' },
+      pfs: { value: 'DISABLED', status: 'critical' },
+      mode: { value: 'TRANSPORT', status: 'critical' }
+    },
+    threats: [
+      {
+        id: 'T101',
+        title: 'SWEET32 Vulnerability: Deprecated 64-bit block cipher (CVE-2016-2183)',
+        severity: 'critical',
+        description: '3DES cipher allows plaintext collision recovery via birthday attacks under continuous high-volume packet streams.',
+        recommendation: 'Migrate to AES-256-GCM AEAD cipher.'
+      },
+      {
+        id: 'T102',
+        title: 'Logjam Vulnerability: 1024-bit DH group precomputation danger (CVE-2015-4000)',
+        severity: 'critical',
+        description: 'Diffie-Hellman Group 2 provides insufficient margin against discrete logarithm state-level precomputations.',
+        recommendation: 'Upgrade to DH Group 19 (ECP-256) or Group 20.'
+      },
+      {
+        id: 'T103',
+        title: 'Legacy IKEv1 Phase 1 Exchange (RFC 2409)',
+        severity: 'warning',
+        description: 'IKEv1 Main/Aggressive Mode exposes identity negotiation headers and lacks modern anti-DoS cookie protections.',
+        recommendation: 'Mandate IKEv2 RFC 7296 exclusively across all gateway endpoints.'
+      }
+    ],
+    traffic: {
+      https: 20,
+      voip: 15,
+      streaming: 10,
+      fileTransfer: 45,
+      other: 10
+    },
+    flows: [
+      {
+        flowId: 'FLOW-IKEV1-01',
+        sourceIp: '198.51.100.10',
+        destIp: '198.51.100.1',
+        protocol: 'ESP (50)',
+        spi: '0x3a4b9c1d',
+        ikeVersion: 'IKEv1',
+        cipher: '3DES-CBC',
+        integrity: 'HMAC-MD5-96',
+        dhGroup: 'Group 2 (1024-bit)',
+        mode: 'Transport',
+        pfs: 'Disabled',
+        packetCount: 8420,
+        byteCount: 7120400,
+        status: 'critical'
+      },
+      {
+        flowId: 'FLOW-IKEV1-02',
+        sourceIp: '198.51.100.1',
+        destIp: '198.51.100.10',
+        protocol: 'ESP (50)',
+        spi: '0x7e8f0a2b',
+        ikeVersion: 'IKEv1',
+        cipher: '3DES-CBC',
+        integrity: 'HMAC-MD5-96',
+        dhGroup: 'Group 2 (1024-bit)',
+        mode: 'Transport',
+        pfs: 'Disabled',
+        packetCount: 6400,
+        byteCount: 5724600,
+        status: 'critical'
+      }
+    ],
+    timeseries: [
+      { time: '12:00:00', pps: 110 },
+      { time: '12:00:10', pps: 145 },
+      { time: '12:00:20', pps: 160 },
+      { time: '12:00:30', pps: 130 }
+    ]
+  },
+  hardenedIkev2: {
+    name: 'ntro_testbed_hardened_ikev2.pcap',
+    stats: {
+      packets: 28940,
+      packetsPerSec: 320,
+      flows: 4,
+      sessions: 4,
+      bytes: 38400000
+    },
+    posture: {
+      score: 96,
+      grade: 'PASS',
+      ikeVersion: { value: 'IKEv2', status: 'secure' },
+      encryption: { value: 'AES-256-GCM', status: 'secure' },
+      integrity: { value: 'HMAC-SHA384-192', status: 'secure' },
+      dhGroup: { value: 'Group 19 (ECP-256)', status: 'secure' },
+      pfs: { value: 'ENABLED', status: 'secure' },
+      mode: { value: 'TUNNEL', status: 'secure' }
+    },
+    threats: [],
+    traffic: {
+      https: 65,
+      voip: 10,
+      streaming: 15,
+      fileTransfer: 5,
+      other: 5
+    },
+    flows: [
+      {
+        flowId: 'FLOW-IKEV2-01',
+        sourceIp: '203.0.113.50',
+        destIp: '198.51.100.25',
+        protocol: 'ESP (50)',
+        spi: '0x9a8b7c6d',
+        ikeVersion: 'IKEv2',
+        cipher: 'AES-256-GCM',
+        integrity: 'HMAC-SHA384',
+        dhGroup: 'Group 19 (ECP-256)',
+        mode: 'Tunnel',
+        pfs: 'Enabled',
+        packetCount: 16500,
+        byteCount: 22000000,
+        status: 'secure'
+      },
+      {
+        flowId: 'FLOW-IKEV2-02',
+        sourceIp: '198.51.100.25',
+        destIp: '203.0.113.50',
+        protocol: 'ESP (50)',
+        spi: '0x5c4d3e2f',
+        ikeVersion: 'IKEv2',
+        cipher: 'AES-256-GCM',
+        integrity: 'HMAC-SHA384',
+        dhGroup: 'Group 19 (ECP-256)',
+        mode: 'Tunnel',
+        pfs: 'Enabled',
+        packetCount: 12440,
+        byteCount: 16400000,
+        status: 'secure'
+      }
+    ],
+    timeseries: [
+      { time: '12:00:00', pps: 280 },
+      { time: '12:00:10', pps: 340 },
+      { time: '12:00:20', pps: 310 },
+      { time: '12:00:30', pps: 350 }
+    ]
+  },
+  espVoipStream: {
+    name: 'ntro_testbed_esp_voip_stream.pcap',
+    stats: {
+      packets: 19500,
+      packetsPerSec: 210,
+      flows: 3,
+      sessions: 3,
+      bytes: 14200000
+    },
+    posture: {
+      score: 72,
+      grade: 'MODERATE',
+      ikeVersion: { value: 'IKEv2', status: 'secure' },
+      encryption: { value: 'AES-128-CBC', status: 'warning' },
+      integrity: { value: 'HMAC-SHA256-128', status: 'secure' },
+      dhGroup: { value: 'Group 14 (MODP 2048-bit)', status: 'secure' },
+      pfs: { value: 'ENABLED', status: 'secure' },
+      mode: { value: 'TUNNEL', status: 'secure' }
+    },
+    threats: [
+      {
+        id: 'T104',
+        title: 'CBC MTI Padding Vulnerability Concern (CVE-2003-0107 / RFC 4303)',
+        severity: 'warning',
+        description: 'AES-CBC cipher without AEAD encapsulation is vulnerable to timing side channels and bit-flipping attacks.',
+        recommendation: 'Upgrade tunnel cipher suite to AES-GCM or ChaCha20-Poly1305.'
+      }
+    ],
+    traffic: {
+      https: 10,
+      voip: 75,
+      streaming: 5,
+      fileTransfer: 5,
+      other: 5
+    },
+    flows: [
+      {
+        flowId: 'FLOW-ESP-VOIP-01',
+        sourceIp: '10.10.4.15',
+        destIp: '10.20.8.30',
+        protocol: 'ESP (50)',
+        spi: '0x4f12d8a0',
+        ikeVersion: 'IKEv2',
+        cipher: 'AES-128-CBC',
+        integrity: 'HMAC-SHA256',
+        dhGroup: 'Group 14',
+        mode: 'Tunnel',
+        pfs: 'Enabled',
+        packetCount: 19500,
+        byteCount: 14200000,
+        status: 'warning'
+      }
+    ],
+    timeseries: [
+      { time: '12:00:00', pps: 200 },
+      { time: '12:00:10', pps: 215 },
+      { time: '12:00:20', pps: 205 },
+      { time: '12:00:30', pps: 220 }
+    ]
+  }
+};
+
 export default function LandingWorkspace({ onBeginInvestigation, onNavigateTab, auditData }) {
   const [ingestionTab, setIngestionTab] = useState('OFFLINE PCAP INGESTION');
   const [selectedFile, setSelectedFile] = useState(null);
   const [fileObj, setFileObj] = useState(null);
   const [isDragging, setIsDragging] = useState(false);
+  const [analysisResult, setAnalysisResult] = useState(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [uploadError, setUploadError] = useState(null);
   const [captureInterface, setCaptureInterface] = useState('eth0 [Mirror Port]');
   const [bufferSize, setBufferSize] = useState(512);
-  const [parsedData, setParsedData] = useState(null);
 
   const fileInputRef = useRef(null);
 
-  // If a PCAP has been parsed in this session, render ForensicReportView immediately
-  const activeReport = parsedData || (auditData && auditData.posture && auditData.posture.score > 0 ? auditData : null);
-
-  if (activeReport) {
+  // Conditional Rendering: If analysisResult exists, immediately render ForensicReportView
+  if (analysisResult) {
     return (
       <ForensicReportView 
-        auditData={activeReport}
-        onNavigateTab={onNavigateTab}
-        onUploadNew={() => {
-          setParsedData(null);
+        data={analysisResult} 
+        onReset={() => {
+          setAnalysisResult(null);
           setSelectedFile(null);
           setFileObj(null);
         }}
+        onNavigateTab={onNavigateTab}
       />
     );
   }
@@ -97,7 +317,7 @@ export default function LandingWorkspace({ onBeginInvestigation, onNavigateTab, 
       }
       
       const data = await res.json();
-      setParsedData(data);
+      setAnalysisResult(data);
       if (onBeginInvestigation) {
         onBeginInvestigation(data);
       }
@@ -107,6 +327,15 @@ export default function LandingWorkspace({ onBeginInvestigation, onNavigateTab, 
     } finally {
       setIsAnalyzing(false);
     }
+  };
+
+  const handleSelectBenchmark = (benchmarkData) => {
+    setIsAnalyzing(true);
+    setAnalysisResult(benchmarkData);
+    if (onBeginInvestigation) {
+      onBeginInvestigation(benchmarkData);
+    }
+    setIsAnalyzing(false);
   };
 
   return (
@@ -337,11 +566,18 @@ export default function LandingWorkspace({ onBeginInvestigation, onNavigateTab, 
               <div className="space-y-3">
                 
                 {/* Benchmark 1 */}
-                <div className="p-4 bg-black/60 border border-white/10 hover:border-white/30 transition-colors group">
+                <div 
+                  onClick={() => handleSelectBenchmark(BENCHMARK_DATASETS.vulnerableIkev1)}
+                  className="p-4 bg-black/60 border border-white/10 hover:border-cyan-500/50 hover:bg-white/[0.04] transition-all duration-200 group cursor-pointer rounded-sm"
+                  role="button"
+                  tabIndex={0}
+                  title="Click to analyze vulnerable IKEv1 / 3DES capture"
+                >
                   <div className="flex justify-between items-start gap-4">
                     <div>
-                      <div className="text-[12px] font-mono text-neutral-200 mb-2">
-                        ntro_testbed_vulnerable_ikev1.pcap
+                      <div className="text-[12px] font-mono text-neutral-200 group-hover:text-cyan-300 transition-colors mb-2 flex items-center gap-2">
+                        <span>ntro_testbed_vulnerable_ikev1.pcap</span>
+                        <Play className="w-3 h-3 text-cyan-400 opacity-0 group-hover:opacity-100 transition-opacity" />
                       </div>
                       <div className="flex flex-wrap gap-2">
                         <span className="text-[10px] font-mono text-[#ef4444] uppercase flex items-center gap-1">
@@ -362,11 +598,18 @@ export default function LandingWorkspace({ onBeginInvestigation, onNavigateTab, 
                 </div>
 
                 {/* Benchmark 2 */}
-                <div className="p-4 bg-black/60 border border-white/10 hover:border-white/30 transition-colors group">
+                <div 
+                  onClick={() => handleSelectBenchmark(BENCHMARK_DATASETS.hardenedIkev2)}
+                  className="p-4 bg-black/60 border border-white/10 hover:border-emerald-500/50 hover:bg-white/[0.04] transition-all duration-200 group cursor-pointer rounded-sm"
+                  role="button"
+                  tabIndex={0}
+                  title="Click to analyze hardened IKEv2 / AES-GCM capture"
+                >
                   <div className="flex justify-between items-start gap-4">
                     <div>
-                      <div className="text-[12px] font-mono text-neutral-200 mb-2">
-                        ntro_testbed_hardened_ikev2.pcap
+                      <div className="text-[12px] font-mono text-neutral-200 group-hover:text-emerald-300 transition-colors mb-2 flex items-center gap-2">
+                        <span>ntro_testbed_hardened_ikev2.pcap</span>
+                        <Play className="w-3 h-3 text-emerald-400 opacity-0 group-hover:opacity-100 transition-opacity" />
                       </div>
                       <div className="flex flex-wrap gap-2">
                         <span className="text-[10px] font-mono text-[#10b981] uppercase flex items-center gap-1">
@@ -387,11 +630,18 @@ export default function LandingWorkspace({ onBeginInvestigation, onNavigateTab, 
                 </div>
 
                 {/* Benchmark 3 */}
-                <div className="p-4 bg-black/60 border border-white/10 hover:border-white/30 transition-colors group">
+                <div 
+                  onClick={() => handleSelectBenchmark(BENCHMARK_DATASETS.espVoipStream)}
+                  className="p-4 bg-black/60 border border-white/10 hover:border-cyan-500/50 hover:bg-white/[0.04] transition-all duration-200 group cursor-pointer rounded-sm"
+                  role="button"
+                  tabIndex={0}
+                  title="Click to analyze ESP VoIP stream capture"
+                >
                   <div className="flex justify-between items-start gap-4">
                     <div>
-                      <div className="text-[12px] font-mono text-neutral-200 mb-2">
-                        ntro_testbed_esp_voip_stream.pcap
+                      <div className="text-[12px] font-mono text-neutral-200 group-hover:text-cyan-300 transition-colors mb-2 flex items-center gap-2">
+                        <span>ntro_testbed_esp_voip_stream.pcap</span>
+                        <Play className="w-3 h-3 text-cyan-400 opacity-0 group-hover:opacity-100 transition-opacity" />
                       </div>
                       <div className="flex flex-wrap gap-2">
                         <span className="text-[10px] font-mono text-white uppercase flex items-center gap-1">

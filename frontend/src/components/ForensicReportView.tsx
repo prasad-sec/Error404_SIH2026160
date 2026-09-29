@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 
 interface ForensicReportViewProps {
+  data?: any;
   auditData?: any;
   onNavigateTab?: (tab: string) => void;
   onReset?: () => void;
@@ -30,11 +31,15 @@ interface ForensicReportViewProps {
 }
 
 export default function ForensicReportView({ 
-  auditData, 
+  data,
+  auditData: legacyAuditData, 
   onNavigateTab,
   onReset,
   onUploadNew
 }: ForensicReportViewProps) {
+  const auditData = data || legacyAuditData;
+  const handleResetOrUploadNew = onReset || onUploadNew;
+
   // Asynchronous AI Remediation State
   const [aiPlaybook, setAiPlaybook] = useState<string | null>(null);
   const [isLoadingPlaybook, setIsLoadingPlaybook] = useState<boolean>(true);
@@ -290,11 +295,11 @@ ip xfrm policy add src 10.0.0.0/24 dst 10.1.0.0/24 dir out \\
       {/* =========================================================================
           TOP ACTION BAR (If invoked from PCAP Ingestion tab)
           ========================================================================= */}
-      {(onUploadNew || onNavigateTab) && (
+      {(handleResetOrUploadNew || onNavigateTab) && (
         <div className="flex items-center justify-between px-1">
-          {onUploadNew ? (
+          {handleResetOrUploadNew ? (
             <button
-              onClick={onUploadNew}
+              onClick={handleResetOrUploadNew}
               className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white/[0.03] hover:bg-white/[0.08] border border-white/10 text-xs font-mono text-slate-300 hover:text-white transition-colors cursor-pointer"
             >
               <ArrowLeft className="w-3.5 h-3.5 text-cyan-400" />
@@ -457,11 +462,11 @@ ip xfrm policy add src 10.0.0.0/24 dst 10.1.0.0/24 dir out \\
                     <span>EXPORT JSON</span>
                   </button>
 
-                  {onReset && (
+                  {handleResetOrUploadNew && (
                     <button
-                      onClick={onReset}
+                      onClick={handleResetOrUploadNew}
                       className="p-1.5 rounded-lg bg-white/[0.03] hover:bg-white/[0.08] border border-white/10 text-slate-400 hover:text-white transition-colors cursor-pointer"
-                      title="Reset Telemetry"
+                      title="Reset Telemetry and Ingest Another PCAP"
                     >
                       <RotateCcw className="w-3.5 h-3.5" />
                     </button>
