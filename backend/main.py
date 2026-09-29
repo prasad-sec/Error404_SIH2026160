@@ -6,8 +6,15 @@ FastAPI Backend Application & Live Network Sniffing Engine
 from fastapi import FastAPI, UploadFile, File, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
+from pathlib import Path
 from dotenv import load_dotenv
-load_dotenv()
+
+# Explicitly load .env from backend directory and workspace root
+_base_dir = Path(__file__).resolve().parent
+load_dotenv(_base_dir / ".env", override=True)
+load_dotenv(_base_dir.parent / ".env", override=True)
+load_dotenv(override=True)
+
 from groq import AsyncGroq
 import json
 import scapy.all as scapy
@@ -37,11 +44,11 @@ logger = logging.getLogger("rakshak")
 
 # Initialize Groq client securely
 groq_api_key = os.environ.get("GROQ_API_KEY")
-groq_client = AsyncGroq(api_key=groq_api_key) if groq_api_key else None
+groq_client = AsyncGroq(api_key=groq_api_key) if (groq_api_key and groq_api_key.strip() and not groq_api_key.strip().startswith("your_")) else None
 if groq_client:
     logger.info("Secure Groq AsyncGroq client initialized with llama-3.3-70b-versatile.")
 else:
-    logger.warning("GROQ_API_KEY is unset. Autonomous NTRO fallback reasoning engaged.")
+    logger.warning("GROQ_API_KEY is unset or placeholder. Autonomous NTRO fallback reasoning engaged.")
 
 app = FastAPI(
     title="Project RAKSHAK Backend",
@@ -524,8 +531,17 @@ async def generate_remediation_endpoint(req: RemediationRequest):
     """
     logger.info(f"Generating remediation playbook for posture score {req.score}/100 with {len(req.threats)} threats.")
 
-    if not groq_client:
-        logger.info("GROQ_API_KEY is not configured. Serving deterministic high-assurance NTRO remediation playbook.")
+    # Dynamically resolve Groq client if key was added/updated in .env
+    active_client = groq_client
+    if not active_client:
+        load_dotenv(_base_dir / ".env", override=True)
+        load_dotenv(_base_dir.parent / ".env", override=True)
+        fresh_key = os.environ.get("GROQ_API_KEY")
+        if fresh_key and fresh_key.strip() and not fresh_key.strip().startswith("your_"):
+            active_client = AsyncGroq(api_key=fresh_key.strip())
+
+    if not active_client:
+        logger.info("GROQ_API_KEY is not configured or placeholder. Serving deterministic high-assurance NTRO remediation playbook.")
         fallback = _build_fallback_playbook(req.score, req.posture, req.threats)
         return RemediationResponse(remediation_playbook=fallback)
 
@@ -547,7 +563,7 @@ async def generate_remediation_endpoint(req: RemediationRequest):
     )
 
     try:
-        completion = await groq_client.chat.completions.create(
+        completion = await active_client.chat.completions.create(
             model="llama-3.3-70b-versatile",
             messages=[
                 {"role": "system", "content": system_prompt},
