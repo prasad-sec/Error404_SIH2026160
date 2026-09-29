@@ -34,20 +34,23 @@ export default function ForensicReportView({
   const auditData = data || legacyAuditData;
   const handleResetOrUploadNew = onReset || onUploadNew;
 
+  // Zero-tolerance check: is this a capture with NO IPsec traffic?
+  const isNoIpsec = auditData?.status === "NO_IPSEC_TRAFFIC" || auditData?.posture === null || auditData?.posture === undefined;
+
   // Asynchronous AI Remediation State
   const [aiPlaybook, setAiPlaybook] = useState<string | null>(null);
-  const [isLoadingPlaybook, setIsLoadingPlaybook] = useState<boolean>(true);
+  const [isLoadingPlaybook, setIsLoadingPlaybook] = useState<boolean>(!isNoIpsec);
   const [aiError, setAiError] = useState<string | null>(null);
   const [copied, setCopied] = useState<boolean>(false);
 
   // Derived telemetry and score
-  const score = auditData?.posture?.score ?? 0;
-  const isPass = score >= 85;
+  const score = isNoIpsec ? null : (auditData?.posture?.score ?? 0);
+  const isPass = score !== null && score >= 85;
 
-  const fileName = auditData?.name || 'forensic-trace.pcap';
-  const packetCount = auditData?.stats?.packets || 0;
+  const fileName = auditData?.filename || auditData?.name || 'forensic-trace.pcap';
+  const packetCount = auditData?.total_packets ?? auditData?.stats?.packets ?? 0;
   const byteVolume = auditData?.stats?.bytes || 0;
-  const totalFlows = auditData?.flows?.length || 0;
+  const totalFlows = auditData?.esp_flows ?? auditData?.flows?.length ?? 0;
 
   // Cryptographic Parameters extraction
   const ikeVersion = auditData?.posture?.ikeVersion?.value || '—';
@@ -70,8 +73,15 @@ export default function ForensicReportView({
   useEffect(() => {
     let isMounted = true;
 
+    // Gate: Skip Groq invocation entirely if NO_IPSEC_TRAFFIC
+    if (isNoIpsec) {
+      setIsLoadingPlaybook(false);
+      setAiPlaybook(null);
+      return;
+    }
+
     const fetchRemediation = async () => {
-      if (score >= 85) {
+      if (score !== null && score >= 85) {
         setIsLoadingPlaybook(false);
         setAiPlaybook(
           "### NIST SP 800-77r1 COMPLIANCE CONFIRMATION\n\n" +
@@ -88,6 +98,7 @@ export default function ForensicReportView({
 
       const payload = {
         filename: fileName,
+        status: auditData?.status || "IPSEC_DETECTED",
         score: score,
         threats: auditData?.threats || [],
         posture: auditData?.posture || {}
@@ -147,7 +158,7 @@ export default function ForensicReportView({
     return () => {
       isMounted = false;
     };
-  }, [auditData, score, fileName]);
+  }, [auditData, score, fileName, isNoIpsec]);
 
   const handleCopy = (text: string) => {
     navigator.clipboard.writeText(text);
@@ -161,9 +172,10 @@ export default function ForensicReportView({
         tool: "Project RAKSHAK Passive IPsec Forensic Engine",
         generatedAt: new Date().toISOString(),
         file: fileName,
+        status: isNoIpsec ? "NO_IPSEC_TRAFFIC" : "IPSEC_DETECTED",
         standard: "NIST SP 800-77 Rev. 1"
       },
-      posture: {
+      posture: isNoIpsec ? null : {
         score,
         grade: isPass ? "PASS" : "FAIL",
         parameters: {
@@ -297,13 +309,15 @@ export default function ForensicReportView({
         ) : <div />}
 
         <div className="flex items-center gap-2.5">
-          <button
-            onClick={() => window.print()}
-            className="flex items-center gap-2 px-4 py-2 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 hover:border-cyan-400 text-cyan-200 text-xs font-mono font-semibold tracking-wider transition-all duration-200 cursor-pointer shadow-[0_0_20px_rgba(6,182,212,0.15)]"
-          >
-            <Download className="w-3.5 h-3.5" />
-            <span>EXPORT PDF REPORT</span>
-          </button>
+          {!isNoIpsec && (
+            <button
+              onClick={() => window.print()}
+              className="flex items-center gap-2 px-4 py-2 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 hover:border-cyan-400 text-cyan-200 text-xs font-mono font-semibold tracking-wider transition-all duration-200 cursor-pointer shadow-[0_0_20px_rgba(6,182,212,0.15)]"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>EXPORT PDF REPORT</span>
+            </button>
+          )}
 
           <button
             onClick={handleExportJson}
@@ -344,8 +358,12 @@ export default function ForensicReportView({
                 NIST SP 800-77 Rev. 1
               </span>
 
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded bg-black/60 print:bg-slate-100 border border-white/10 print:border-slate-300 text-[10px] font-mono text-slate-400 print:text-slate-700">
-                <span>Passive IPsec Dissection</span>
+              <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded border text-[10px] font-mono ${
+                isNoIpsec 
+                  ? 'bg-amber-500/10 border-amber-500/30 text-amber-300' 
+                  : 'bg-black/60 border-white/10 text-slate-400'
+              }`}>
+                <span>{isNoIpsec ? 'Non-IPsec Capture' : 'Passive IPsec Dissection'}</span>
               </span>
             </div>
 
@@ -367,37 +385,45 @@ export default function ForensicReportView({
               <span className="text-slate-600 print:text-slate-400">•</span>
               <div>ESP Flows: <span className="text-white print:text-black font-bold">{totalFlows}</span></div>
               <span className="text-slate-600 print:text-slate-400">•</span>
-              <div>AI Model: <span className="text-emerald-400 print:text-emerald-700 font-bold">Groq Llama-3.3-70B</span></div>
+              <div>AI Inference: <span className={`${isNoIpsec ? 'text-slate-500' : 'text-emerald-400'} font-bold`}>{isNoIpsec ? 'BYPASS (NO IPSEC)' : 'Groq Llama-3.3-70B'}</span></div>
             </div>
           </div>
 
           {/* Posture Score & Compliance Badge */}
           <div className="flex sm:flex-row items-center gap-6 shrink-0 pt-2 lg:pt-0">
             <div className={`flex flex-col items-center justify-center w-32 h-32 rounded-2xl bg-black/80 print:bg-white border print:border-2 p-4 text-center ${
-              isPass 
+              isNoIpsec
+                ? 'border-amber-500/40 print:border-amber-600'
+                : isPass 
                 ? 'border-cyan-500/40 print:border-emerald-600' 
                 : 'border-rose-500/50 print:border-rose-600'
             }`}>
               <div className={`text-4xl font-mono font-black tracking-tight ${
-                isPass ? 'text-cyan-300 print:text-emerald-700' : 'text-rose-400 print:text-rose-700'
+                isNoIpsec
+                  ? 'text-amber-400 print:text-amber-700'
+                  : isPass 
+                  ? 'text-cyan-300 print:text-emerald-700' 
+                  : 'text-rose-400 print:text-rose-700'
               }`}>
-                {score}
+                {isNoIpsec ? 'N/A' : score}
               </div>
               <div className="text-[10px] font-mono tracking-widest text-slate-400 print:text-slate-600 uppercase mt-1">
-                / 100 POSTURE
+                {isNoIpsec ? 'NO IPSEC' : '/ 100 POSTURE'}
               </div>
             </div>
 
             <div className="space-y-2">
               <div className={`px-4 py-2.5 rounded-lg border text-xs font-mono font-bold tracking-widest uppercase text-center ${
-                isPass 
+                isNoIpsec
+                  ? 'bg-amber-500/15 print:bg-amber-50 border-amber-500/40 print:border-amber-600 text-amber-300 print:text-amber-800'
+                  : isPass 
                   ? 'bg-emerald-500/15 print:bg-emerald-50 border-emerald-500/40 print:border-emerald-600 text-emerald-300 print:text-emerald-800' 
                   : 'bg-rose-500/15 print:bg-rose-50 border-rose-500/40 print:border-rose-600 text-rose-300 print:text-rose-800'
               }`}>
-                {isPass ? 'PASS (NIST COMPLIANT)' : 'FAIL - CRITICAL RISK'}
+                {isNoIpsec ? 'NO IPSEC TRAFFIC' : (isPass ? 'PASS (NIST COMPLIANT)' : 'FAIL - CRITICAL RISK')}
               </div>
               <div className="text-[10px] font-mono text-slate-400 print:text-slate-600 text-center">
-                {isPass ? 'Meets defense-in-depth standards' : 'Immediate remediation required'}
+                {isNoIpsec ? '0 IKE / ESP packets detected' : (isPass ? 'Meets defense-in-depth standards' : 'Immediate remediation required')}
               </div>
             </div>
           </div>
@@ -406,166 +432,204 @@ export default function ForensicReportView({
       </section>
 
       {/* =========================================================================
-          1. FLATTENED AUDIT TABLE: CRYPTOGRAPHIC PARAMETER AUDIT
+          CONDITIONAL RENDERING:
+          IF status === "NO_IPSEC_TRAFFIC": RENDER ALERT AND HIDE TABLE & PLAYBOOK
+          ELSE: RENDER AUDIT TABLE AND AI PLAYBOOK
           ========================================================================= */}
-      <section className="dossier-card rounded-xl bg-white/[0.02] backdrop-blur-xl border border-white/[0.08] p-6 shadow-2xl space-y-4">
-        <div className="flex items-center justify-between pb-2 border-b border-white/[0.06] print:border-slate-300">
-          <div className="flex items-center gap-2">
-            <TableIcon className="w-4 h-4 text-cyan-400 print:text-slate-800" />
-            <h2 className="text-sm font-mono font-bold uppercase tracking-wider text-white print:text-black">
-              Cryptographic Compliance Evaluation
-            </h2>
+      {isNoIpsec ? (
+        <section className="dossier-card rounded-xl bg-amber-500/10 border border-amber-500/30 p-8 sm:p-10 text-center space-y-4 shadow-2xl">
+          <div className="w-16 h-16 mx-auto rounded-full bg-amber-500/20 flex items-center justify-center border border-amber-500/40 shadow-[0_0_20px_rgba(245,158,11,0.2)]">
+            <ShieldAlert className="w-8 h-8 text-amber-400" />
           </div>
-          <span className="text-[10px] font-mono text-slate-400 print:text-slate-600">
-            NIST SP 800-77 Rev. 1 Baseline
-          </span>
-        </div>
-
-        <div className="overflow-x-auto">
-          <table className="audit-table w-full text-left font-mono text-xs border-collapse">
-            <thead>
-              <tr className="border-b border-white/10 print:border-slate-300 bg-white/[0.02] print:bg-slate-100 text-slate-400 print:text-slate-800">
-                <th className="py-3 px-4 font-bold uppercase tracking-wider">Parameter</th>
-                <th className="py-3 px-4 font-bold uppercase tracking-wider">Detected Value</th>
-                <th className="py-3 px-4 font-bold uppercase tracking-wider">Required Standard</th>
-                <th className="py-3 px-4 font-bold uppercase tracking-wider">Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-white/[0.06] print:divide-slate-200">
-              
-              {/* Row 1: IKE Version */}
-              <tr className="hover:bg-white/[0.01] transition-colors">
-                <td className="py-3.5 px-4 font-semibold text-white print:text-black">
-                  IKE Protocol Version
-                </td>
-                <td className="py-3.5 px-4 text-slate-300 print:text-slate-800">
-                  {ikeVersion}
-                </td>
-                <td className="py-3.5 px-4 text-slate-400 print:text-slate-600">
-                  IKEv2 (RFC 7296)
-                </td>
-                <td className="py-3.5 px-4">
-                  {isIkePass ? (
-                    <span className="text-emerald-400 status-pass">COMPLIANT</span>
-                  ) : (
-                    <span className="text-rose-400 status-fail">DEPRECATED</span>
-                  )}
-                </td>
-              </tr>
-
-              {/* Row 2: Symmetric Encryption Cipher */}
-              <tr className="hover:bg-white/[0.01] transition-colors">
-                <td className="py-3.5 px-4 font-semibold text-white print:text-black">
-                  Symmetric Encryption Cipher
-                </td>
-                <td className="py-3.5 px-4 text-slate-300 print:text-slate-800">
-                  {encryptionCipher}
-                </td>
-                <td className="py-3.5 px-4 text-slate-400 print:text-slate-600">
-                  AES-256-GCM / AES-128-GCM (AEAD)
-                </td>
-                <td className="py-3.5 px-4">
-                  {isCipherPass ? (
-                    <span className="text-emerald-400 status-pass">COMPLIANT</span>
-                  ) : (
-                    <span className="text-rose-400 status-fail">SWEET32 RISK</span>
-                  )}
-                </td>
-              </tr>
-
-              {/* Row 3: Integrity / HMAC */}
-              <tr className="hover:bg-white/[0.01] transition-colors">
-                <td className="py-3.5 px-4 font-semibold text-white print:text-black">
-                  Integrity / HMAC Algorithm
-                </td>
-                <td className="py-3.5 px-4 text-slate-300 print:text-slate-800">
-                  {integrityHash}
-                </td>
-                <td className="py-3.5 px-4 text-slate-400 print:text-slate-600">
-                  HMAC-SHA256 / HMAC-SHA384 / AEAD ICV
-                </td>
-                <td className="py-3.5 px-4">
-                  {isIntegrityPass ? (
-                    <span className="text-emerald-400 status-pass">COMPLIANT</span>
-                  ) : (
-                    <span className="text-rose-400 status-fail">INADEQUATE</span>
-                  )}
-                </td>
-              </tr>
-
-              {/* Row 4: Diffie-Hellman Group */}
-              <tr className="hover:bg-white/[0.01] transition-colors">
-                <td className="py-3.5 px-4 font-semibold text-white print:text-black">
-                  Diffie-Hellman Key Exchange
-                </td>
-                <td className="py-3.5 px-4 text-slate-300 print:text-slate-800">
-                  {dhGroup}
-                </td>
-                <td className="py-3.5 px-4 text-slate-400 print:text-slate-600">
-                  Group 14+ (2048-bit MODP) or Group 19+ (ECP-256)
-                </td>
-                <td className="py-3.5 px-4">
-                  {isDhPass ? (
-                    <span className="text-emerald-400 status-pass">COMPLIANT</span>
-                  ) : (
-                    <span className="text-rose-400 status-fail">LOGJAM RISK</span>
-                  )}
-                </td>
-              </tr>
-
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      {/* =========================================================================
-          2. READABLE AI REMEDIATION PLAYBOOK (Raw Markdown Block)
-          ========================================================================= */}
-      <section className="dossier-card ai-playbook-block rounded-xl bg-white/[0.02] backdrop-blur-xl border border-white/[0.08] p-6 shadow-2xl space-y-4">
-        <div className="flex items-center justify-between pb-3 border-b border-white/[0.06] print:border-slate-300">
-          <div>
-            <h2 className="text-sm font-mono font-bold uppercase tracking-wider text-white print:text-black flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-emerald-400 print:text-slate-800" />
-              <span>AI Remediation Playbook</span>
+          <div className="space-y-1">
+            <h2 className="text-lg font-mono font-bold tracking-wider text-white">
+              NO IPSEC SA ESTABLISHED IN CAPTURE
             </h2>
-            <p className="text-[11px] font-mono text-slate-400 print:text-slate-600 mt-0.5">
-              Prescriptive remediation synthesized by NTRO Cybersecurity AI (Groq Llama-3.3-70B).
+            <p className="text-sm font-mono text-amber-300 font-semibold">
+              0 IKE handshakes and 0 ESP tunnels detected in trace.
             </p>
           </div>
-
-          {/* Copy Button (Screen only) */}
-          <div className="screen-only">
-            {aiPlaybook && (
+          <p className="text-xs font-mono text-slate-400 max-w-xl mx-auto leading-relaxed">
+            The dissected packet trace does not contain IPsec Phase 1 ISAKMP negotiation (UDP 500 / 4500) or Protocol 50 ESP payloads. 
+            Cryptographic parameter breakdown and prescriptive AI remediation playbooks require active IPsec traffic.
+          </p>
+          {handleResetOrUploadNew && (
+            <div className="pt-3">
               <button
-                onClick={() => handleCopy(aiPlaybook)}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-cyan-300 hover:text-white font-mono text-xs transition-colors cursor-pointer"
+                onClick={handleResetOrUploadNew}
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-white text-xs font-mono transition-colors cursor-pointer"
               >
-                {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5 text-cyan-400" />}
-                <span>{copied ? 'COPIED' : 'COPY PLAYBOOK'}</span>
+                <ArrowLeft className="w-4 h-4 text-cyan-400" />
+                <span>Upload Another PCAP Trace</span>
               </button>
-            )}
-          </div>
-        </div>
+            </div>
+          )}
+        </section>
+      ) : (
+        <>
+          {/* =========================================================================
+              1. FLATTENED AUDIT TABLE: CRYPTOGRAPHIC PARAMETER AUDIT
+              ========================================================================= */}
+          <section className="dossier-card rounded-xl bg-white/[0.02] backdrop-blur-xl border border-white/[0.08] p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between pb-2 border-b border-white/[0.06] print:border-slate-300">
+              <div className="flex items-center gap-2">
+                <TableIcon className="w-4 h-4 text-cyan-400 print:text-slate-800" />
+                <h2 className="text-sm font-mono font-bold uppercase tracking-wider text-white print:text-black">
+                  Cryptographic Compliance Evaluation
+                </h2>
+              </div>
+              <span className="text-[10px] font-mono text-slate-400 print:text-slate-600">
+                NIST SP 800-77 Rev. 1 Baseline
+              </span>
+            </div>
 
-        {/* Content Area */}
-        {isLoadingPlaybook ? (
-          <div className="py-12 flex flex-col items-center justify-center space-y-3 text-center print:hidden">
-            <Loader2 className="w-6 h-6 text-cyan-400 animate-spin" />
-            <div className="text-xs font-mono text-cyan-300 tracking-wider font-semibold">
-              GENERATING REMEDIATION PLAYBOOK VIA GROQ LLAMA-3.3 70B...
+            <div className="overflow-x-auto">
+              <table className="audit-table w-full text-left font-mono text-xs border-collapse">
+                <thead>
+                  <tr className="border-b border-white/10 print:border-slate-300 bg-white/[0.02] print:bg-slate-100 text-slate-400 print:text-slate-800">
+                    <th className="py-3 px-4 font-bold uppercase tracking-wider">Parameter</th>
+                    <th className="py-3 px-4 font-bold uppercase tracking-wider">Detected Value</th>
+                    <th className="py-3 px-4 font-bold uppercase tracking-wider">Required Standard</th>
+                    <th className="py-3 px-4 font-bold uppercase tracking-wider">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/[0.06] print:divide-slate-200">
+                  
+                  {/* Row 1: IKE Version */}
+                  <tr className="hover:bg-white/[0.01] transition-colors">
+                    <td className="py-3.5 px-4 font-semibold text-white print:text-black">
+                      IKE Protocol Version
+                    </td>
+                    <td className="py-3.5 px-4 text-slate-300 print:text-slate-800">
+                      {ikeVersion}
+                    </td>
+                    <td className="py-3.5 px-4 text-slate-400 print:text-slate-600">
+                      IKEv2 (RFC 7296)
+                    </td>
+                    <td className="py-3.5 px-4">
+                      {isIkePass ? (
+                        <span className="text-emerald-400 status-pass">COMPLIANT</span>
+                      ) : (
+                        <span className="text-rose-400 status-fail">DEPRECATED</span>
+                      )}
+                    </td>
+                  </tr>
+
+                  {/* Row 2: Symmetric Encryption Cipher */}
+                  <tr className="hover:bg-white/[0.01] transition-colors">
+                    <td className="py-3.5 px-4 font-semibold text-white print:text-black">
+                      Symmetric Encryption Cipher
+                    </td>
+                    <td className="py-3.5 px-4 text-slate-300 print:text-slate-800">
+                      {encryptionCipher}
+                    </td>
+                    <td className="py-3.5 px-4 text-slate-400 print:text-slate-600">
+                      AES-256-GCM / AES-128-GCM (AEAD)
+                    </td>
+                    <td className="py-3.5 px-4">
+                      {isCipherPass ? (
+                        <span className="text-emerald-400 status-pass">COMPLIANT</span>
+                      ) : (
+                        <span className="text-rose-400 status-fail">SWEET32 RISK</span>
+                      )}
+                    </td>
+                  </tr>
+
+                  {/* Row 3: Integrity / HMAC */}
+                  <tr className="hover:bg-white/[0.01] transition-colors">
+                    <td className="py-3.5 px-4 font-semibold text-white print:text-black">
+                      Integrity / HMAC Algorithm
+                    </td>
+                    <td className="py-3.5 px-4 text-slate-300 print:text-slate-800">
+                      {integrityHash}
+                    </td>
+                    <td className="py-3.5 px-4 text-slate-400 print:text-slate-600">
+                      HMAC-SHA256 / HMAC-SHA384 / AEAD ICV
+                    </td>
+                    <td className="py-3.5 px-4">
+                      {isIntegrityPass ? (
+                        <span className="text-emerald-400 status-pass">COMPLIANT</span>
+                      ) : (
+                        <span className="text-rose-400 status-fail">INADEQUATE</span>
+                      )}
+                    </td>
+                  </tr>
+
+                  {/* Row 4: Diffie-Hellman Group */}
+                  <tr className="hover:bg-white/[0.01] transition-colors">
+                    <td className="py-3.5 px-4 font-semibold text-white print:text-black">
+                      Diffie-Hellman Key Exchange
+                    </td>
+                    <td className="py-3.5 px-4 text-slate-300 print:text-slate-800">
+                      {dhGroup}
+                    </td>
+                    <td className="py-3.5 px-4 text-slate-400 print:text-slate-600">
+                      Group 14+ (2048-bit MODP) or Group 19+ (ECP-256)
+                    </td>
+                    <td className="py-3.5 px-4">
+                      {isDhPass ? (
+                        <span className="text-emerald-400 status-pass">COMPLIANT</span>
+                      ) : (
+                        <span className="text-rose-400 status-fail">LOGJAM RISK</span>
+                      )}
+                    </td>
+                  </tr>
+
+                </tbody>
+              </table>
             </div>
-            <div className="text-[11px] font-mono text-slate-500">
-              Synthesizing root cause analysis and strongSwan cryptographic patch.
+          </section>
+
+          {/* =========================================================================
+              2. READABLE AI REMEDIATION PLAYBOOK (Raw Markdown Block)
+              ========================================================================= */}
+          <section className="dossier-card ai-playbook-block rounded-xl bg-white/[0.02] backdrop-blur-xl border border-white/[0.08] p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-white/[0.06] print:border-slate-300">
+              <div>
+                <h2 className="text-sm font-mono font-bold uppercase tracking-wider text-white print:text-black flex items-center gap-2">
+                  <Sparkles className="w-4 h-4 text-emerald-400 print:text-slate-800" />
+                  <span>AI Remediation Playbook</span>
+                </h2>
+                <p className="text-[11px] font-mono text-slate-400 print:text-slate-600 mt-0.5">
+                  Prescriptive remediation synthesized by NTRO Cybersecurity AI (Groq Llama-3.3-70B).
+                </p>
+              </div>
+
+              {/* Copy Button (Screen only) */}
+              <div className="screen-only">
+                {aiPlaybook && (
+                  <button
+                    onClick={() => handleCopy(aiPlaybook)}
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-cyan-300 hover:text-white font-mono text-xs transition-colors cursor-pointer"
+                  >
+                    {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5 text-cyan-400" />}
+                    <span>{copied ? 'COPIED' : 'COPY PLAYBOOK'}</span>
+                  </button>
+                )}
+              </div>
             </div>
-          </div>
-        ) : (
-          <div className="p-5 rounded-lg bg-black/60 print:bg-transparent border border-white/[0.05] print:border-none">
-            <pre className="ai-playbook-pre font-mono text-xs leading-relaxed whitespace-pre-wrap text-slate-200 print:text-slate-900 select-text">
-              {aiPlaybook || (aiError ? `Error contacting remediation engine: ${aiError}` : '')}
-            </pre>
-          </div>
-        )}
-      </section>
+
+            {/* Content Area */}
+            {isLoadingPlaybook ? (
+              <div className="py-12 flex flex-col items-center justify-center space-y-3 text-center print:hidden">
+                <Loader2 className="w-6 h-6 text-cyan-400 animate-spin" />
+                <div className="text-xs font-mono text-cyan-300 tracking-wider font-semibold">
+                  GENERATING REMEDIATION PLAYBOOK VIA GROQ LLAMA-3.3 70B...
+                </div>
+                <div className="text-[11px] font-mono text-slate-500">
+                  Synthesizing root cause analysis and strongSwan cryptographic patch.
+                </div>
+              </div>
+            ) : (
+              <div className="p-5 rounded-lg bg-black/60 print:bg-transparent border border-white/[0.05] print:border-none">
+                <pre className="ai-playbook-pre font-mono text-xs leading-relaxed whitespace-pre-wrap text-slate-200 print:text-slate-900 select-text">
+                  {aiPlaybook || (aiError ? `Error contacting remediation engine: ${aiError}` : '')}
+                </pre>
+              </div>
+            )}
+          </section>
+        </>
+      )}
 
     </div>
   );

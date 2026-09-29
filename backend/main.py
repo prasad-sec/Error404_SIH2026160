@@ -71,9 +71,10 @@ class CaptureStartRequest(BaseModel):
 
 class RemediationRequest(BaseModel):
     filename: str = "unknown.pcap"
-    score: int
+    score: Optional[int] = None
+    status: Optional[str] = None
     threats: List[Any] = []
-    posture: Dict[str, Any] = {}
+    posture: Optional[Dict[str, Any]] = None
 
 class RemediationResponse(BaseModel):
     remediation_playbook: str
@@ -468,8 +469,15 @@ async def analyze_pcap_endpoint(file: UploadFile = File(...)):
         # 3. Dissect PCAP using forensic engine
         results = analyze_pcap(temp_file_path)
         results["name"] = filename
+        results["filename"] = filename
 
-        logger.info(f"PCAP '{filename}' analyzed successfully. Score: {results['posture']['score']}/100, Flows: {len(results['flows'])}")
+        # Return strictly without AI invocation if zero IPsec packets were detected
+        if results.get("status") == "NO_IPSEC_TRAFFIC":
+            logger.info(f"PCAP '{filename}' contains 0 IPsec packets ({results.get('total_packets', 0)} total). Returning NO_IPSEC_TRAFFIC.")
+            return results
+
+        posture_score = results.get("posture", {}).get("score", "N/A") if results.get("posture") else "N/A"
+        logger.info(f"PCAP '{filename}' analyzed successfully. Score: {posture_score}/100, Flows: {len(results.get('flows', []))}")
         return results
 
     except Exception as e:
@@ -527,9 +535,14 @@ conn ntro-hardened-ipsec
 async def generate_remediation_endpoint(req: RemediationRequest):
     """
     NTRO Cybersecurity AI Cryptographic Remediation Generator
-    Calls Groq Llama-3.3-70B-Versatile to analyze posture weaknesses and generate an actionable playbook.
-    Fails gracefully if GROQ_API_KEY is missing or if the API call encounters an error.
+    Calls Groq Llama-3.3-70B-Versatile ONLY if status != NO_IPSEC_TRAFFIC.
     """
+    if req.status == "NO_IPSEC_TRAFFIC" or req.score is None or req.posture is None:
+        logger.info("Skipping Groq invocation: capture status is NO_IPSEC_TRAFFIC or missing posture.")
+        return RemediationResponse(
+            remediation_playbook="NO_IPSEC_TRAFFIC: No active IPsec SAs established in trace. AI Remediation playbook generation omitted."
+        )
+
     logger.info(f"Generating remediation playbook for posture score {req.score}/100 with {len(req.threats)} threats.")
 
     # Dynamically resolve Groq client if key was added/updated in .env

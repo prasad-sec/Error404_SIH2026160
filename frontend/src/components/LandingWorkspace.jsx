@@ -293,6 +293,29 @@ export default function LandingWorkspace({ onBeginInvestigation, onNavigateTab, 
             >
               [ Sample: Hardened IKEv2 ]
             </button>
+            <button
+              onClick={() => {
+                const sampleNonIpsec = {
+                  status: "NO_IPSEC_TRAFFIC",
+                  name: "plaintext_web_traffic.pcap",
+                  filename: "plaintext_web_traffic.pcap",
+                  total_packets: 842,
+                  esp_flows: 0,
+                  score: null,
+                  grade: "N/A",
+                  posture: null,
+                  threats: [],
+                  ai_remediation: null,
+                  stats: { packets: 842, bytes: 1250000, flows: 0, sessions: 0 },
+                  flows: []
+                };
+                setAnalysisResult(sampleNonIpsec);
+                if (onBeginInvestigation) onBeginInvestigation(sampleNonIpsec);
+              }}
+              className="px-3 py-1.5 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-300 text-xs font-mono transition-colors cursor-pointer"
+            >
+              [ Sample: Non-IPsec HTTP/DNS ]
+            </button>
           </div>
 
 
