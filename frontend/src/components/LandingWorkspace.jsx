@@ -10,8 +10,9 @@ import {
   Activity,
   Play
 } from 'lucide-react';
+import ForensicReportView from './ForensicReportView';
 
-export default function LandingWorkspace({ onBeginInvestigation, onNavigateTab }) {
+export default function LandingWorkspace({ onBeginInvestigation, onNavigateTab, auditData }) {
   const [ingestionTab, setIngestionTab] = useState('OFFLINE PCAP INGESTION');
   const [selectedFile, setSelectedFile] = useState(null);
   const [fileObj, setFileObj] = useState(null);
@@ -20,8 +21,26 @@ export default function LandingWorkspace({ onBeginInvestigation, onNavigateTab }
   const [uploadError, setUploadError] = useState(null);
   const [captureInterface, setCaptureInterface] = useState('eth0 [Mirror Port]');
   const [bufferSize, setBufferSize] = useState(512);
+  const [parsedData, setParsedData] = useState(null);
 
   const fileInputRef = useRef(null);
+
+  // If a PCAP has been parsed in this session, render ForensicReportView immediately
+  const activeReport = parsedData || (auditData && auditData.posture && auditData.posture.score > 0 ? auditData : null);
+
+  if (activeReport) {
+    return (
+      <ForensicReportView 
+        auditData={activeReport}
+        onNavigateTab={onNavigateTab}
+        onUploadNew={() => {
+          setParsedData(null);
+          setSelectedFile(null);
+          setFileObj(null);
+        }}
+      />
+    );
+  }
 
   const handleDragOver = (e) => {
     e.preventDefault();
@@ -78,7 +97,10 @@ export default function LandingWorkspace({ onBeginInvestigation, onNavigateTab }
       }
       
       const data = await res.json();
-      onBeginInvestigation(data);
+      setParsedData(data);
+      if (onBeginInvestigation) {
+        onBeginInvestigation(data);
+      }
     } catch (err) {
       console.error(err);
       setUploadError("Backend Offline - Check FastAPI Server & Admin Privileges");

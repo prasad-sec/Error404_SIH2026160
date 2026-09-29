@@ -38,7 +38,7 @@ export default function Shell() {
 
   const handleInvestigation = (data: any) => {
     setAuditData(data);
-    setActiveTab('Reports');
+    setActiveTab('PCAP Analysis');
   };
 
   return (
@@ -240,6 +240,7 @@ export default function Shell() {
         )}
         {activeTab === 'PCAP Analysis' && (
           <LandingWorkspace 
+            auditData={auditData}
             onBeginInvestigation={handleInvestigation} 
             onNavigateTab={(tab: string) => setActiveTab(tab)}
           />

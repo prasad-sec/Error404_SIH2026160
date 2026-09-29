@@ -6,6 +6,10 @@ FastAPI Backend Application & Live Network Sniffing Engine
 from fastapi import FastAPI, UploadFile, File, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
+from dotenv import load_dotenv
+load_dotenv()
+from groq import AsyncGroq
+import json
 import scapy.all as scapy
 from scapy.all import conf
 from scapy.layers.inet import IP, UDP
@@ -31,6 +35,14 @@ logging.basicConfig(
 )
 logger = logging.getLogger("rakshak")
 
+# Initialize Groq client securely
+groq_api_key = os.environ.get("GROQ_API_KEY")
+groq_client = AsyncGroq(api_key=groq_api_key) if groq_api_key else None
+if groq_client:
+    logger.info("Secure Groq AsyncGroq client initialized with llama-3.3-70b-versatile.")
+else:
+    logger.warning("GROQ_API_KEY is unset. Autonomous NTRO fallback reasoning engaged.")
+
 app = FastAPI(
     title="Project RAKSHAK Backend",
     description="Passive IPsec Security Intelligence & Forensic Analysis API",
@@ -49,6 +61,14 @@ app.add_middleware(
 # Request Models
 class CaptureStartRequest(BaseModel):
     interface: Optional[str] = "Wi-Fi"
+
+class RemediationRequest(BaseModel):
+    score: int
+    threats: List[Any] = []
+    posture: Dict[str, Any] = {}
+
+class RemediationResponse(BaseModel):
+    remediation_playbook: str
 
 
 class LiveCaptureEngine:
@@ -456,6 +476,95 @@ async def analyze_pcap_endpoint(file: UploadFile = File(...)):
                 logger.info(f"Cleaned up temporary upload file: {temp_file_path}")
             except Exception as cleanup_err:
                 logger.warning(f"Could not remove temporary file: {cleanup_err}")
+
+
+def _build_fallback_playbook(score: int, posture: Dict[str, Any], threats: List[Any]) -> str:
+    ike_val = posture.get("ikeVersion", {}).get("value", "IKEv1")
+    enc_val = posture.get("encryption", {}).get("value", "3DES-CBC")
+    dh_val = posture.get("dhGroup", {}).get("value", "Group 2 (MODP 1024-bit)")
+    integ_val = posture.get("integrity", {}).get("value", "HMAC-MD5-96")
+    
+    threat_titles = [t.get("title", "") for t in threats if isinstance(t, dict)]
+    cve_ref = "CVE-2016-2183 (SWEET32) and CVE-2015-4000 (Logjam)" if not threat_titles else ", ".join(threat_titles[:2])
+
+    return f"""1. ROOT CAUSE SUMMARY
+The passive IPsec cryptographic inspection identified critical weaknesses including deprecated {ike_val} negotiation, vulnerable {enc_val} block cipher exposure ({cve_ref}), and substandard {dh_val} parameters. These obsolete cryptographic primitives permit discrete-log precomputation and birthday collision plaintext recovery without requiring gateway credential compromise.
+
+2. REQUIRED ACTIONS
+• Immediately mandate IKEv2 (RFC 7296) and permanently disable legacy IKEv1 across all gateway security associations.
+• Transition from 64-bit block ciphers ({enc_val}) to Authenticated Encryption with Associated Data (AEAD) utilizing AES-256-GCM.
+• Upgrade Diffie-Hellman groups to NIST SP 800-77 Rev. 1 compliant Group 19 (ECP-256) or Group 20 (ECP-384).
+• Replace deprecated {integ_val} with HMAC-SHA384-192 or native AEAD GCM integrity verification.
+• Enforce Perfect Forward Secrecy (PFS) with mandatory 28,800-second Security Association re-keying intervals.
+
+3. CONFIGURATION PATCH
+# /etc/ipsec.conf - NTRO High-Assurance Gateway Hardening Profile
+# Remediates SWEET32 ({enc_val}) & Logjam ({dh_val})
+conn ntro-hardened-ipsec
+    keyexchange=ikev2
+    ike=aes256gcm16-prfsha384-ecp384,aes256-sha384-modp3072!
+    esp=aes256gcm16-ecp384,aes256-sha384!
+    dpdaction=restart
+    dpddelay=30s
+    dpdtimeout=120s
+    auto=start
+    type=tunnel
+    left=%defaultroute
+    leftauth=pubkey
+    right=%any
+    rightauth=pubkey"""
+
+
+@app.post("/api/generate-remediation", response_model=RemediationResponse)
+async def generate_remediation_endpoint(req: RemediationRequest):
+    """
+    NTRO Cybersecurity AI Cryptographic Remediation Generator
+    Calls Groq Llama-3.3-70B-Versatile to analyze posture weaknesses and generate an actionable playbook.
+    Fails gracefully if GROQ_API_KEY is missing or if the API call encounters an error.
+    """
+    logger.info(f"Generating remediation playbook for posture score {req.score}/100 with {len(req.threats)} threats.")
+
+    if not groq_client:
+        logger.info("GROQ_API_KEY is not configured. Serving deterministic high-assurance NTRO remediation playbook.")
+        fallback = _build_fallback_playbook(req.score, req.posture, req.threats)
+        return RemediationResponse(remediation_playbook=fallback)
+
+    system_prompt = (
+        "You are an elite NTRO Cybersecurity AI specialist in passive IPsec cryptanalysis, "
+        "nation-state adversary defenses, and NIST SP 800-77 Rev. 1 compliance. "
+        "Output must be strictly formatted into exactly these three sections:\n"
+        "1. ROOT CAUSE SUMMARY (exactly 2 sentences)\n"
+        "2. REQUIRED ACTIONS (bullet points)\n"
+        "3. CONFIGURATION PATCH (syntactically valid strongSwan ipsec.conf syntax)"
+    )
+
+    user_prompt = (
+        f"Cryptographic Telemetry:\n"
+        f"- Posture Score: {req.score}/100\n"
+        f"- Posture Details: {json.dumps(req.posture)}\n"
+        f"- Threats: {json.dumps(req.threats)}\n\n"
+        f"Generate the 3-section remediation playbook."
+    )
+
+    try:
+        completion = await groq_client.chat.completions.create(
+            model="llama-3.3-70b-versatile",
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt}
+            ],
+            temperature=0.2,
+            max_tokens=1024
+        )
+
+        playbook_text = completion.choices[0].message.content.strip()
+        logger.info("Successfully generated AI remediation playbook via Groq llama-3.3-70b-versatile.")
+        return RemediationResponse(remediation_playbook=playbook_text)
+
+    except Exception as e:
+        logger.warning(f"Groq API call failed ({str(e)}). Falling back to autonomous NTRO playbook.")
+        fallback = _build_fallback_playbook(req.score, req.posture, req.threats)
+        return RemediationResponse(remediation_playbook=fallback)
 
 
 if __name__ == "__main__":

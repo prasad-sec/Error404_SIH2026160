@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   ShieldAlert, 
   AlertTriangle, 
@@ -17,50 +17,109 @@ import {
   Activity, 
   Share2, 
   Sparkles,
-  RotateCcw
+  RotateCcw,
+  Loader2,
+  ArrowLeft
 } from 'lucide-react';
 
 interface ForensicReportViewProps {
   auditData?: any;
   onNavigateTab?: (tab: string) => void;
   onReset?: () => void;
+  onUploadNew?: () => void;
 }
 
 export default function ForensicReportView({ 
   auditData, 
   onNavigateTab,
-  onReset 
+  onReset,
+  onUploadNew
 }: ForensicReportViewProps) {
-  
+  // Asynchronous AI Remediation State
+  const [aiPlaybook, setAiPlaybook] = useState<string | null>(null);
+  const [isLoadingPlaybook, setIsLoadingPlaybook] = useState<boolean>(true);
+  const [aiError, setAiError] = useState<string | null>(null);
+
   // Simulated hotfix state for interactive remediation
   const [isHotfixApplied, setIsHotfixApplied] = useState(false);
   const [activeSyntaxTab, setActiveSyntaxTab] = useState<'strongswan' | 'cisco' | 'libreswan' | 'linux_xfrm'>('strongswan');
   const [copied, setCopied] = useState(false);
   const [shellInput, setShellInput] = useState('');
   const [terminalLogs, setTerminalLogs] = useState<Array<{ type: string; text: string }>>([
-    { type: 'system', text: '[RAKSHAK-GROQ-LPU] Cryptographic Dissection Engine Initialized.' },
-    { type: 'system', text: '[NIST-AUDIT] Scanned against NIST SP 800-77 Rev. 1 & RFC 8247 specs.' },
-    { type: 'alert', text: '[VULNERABILITY] Insecure 3DES-CBC (SWEET32 CVE-2016-2183) & DH Group 2 (Logjam CVE-2015-4000) detected.' },
-    { type: 'info', text: 'Type "apply" to simulate live hotfix patch, "cve" for threat details, or "help" for instructions.' }
+    { type: 'system', text: '[NTRO-CORE] Cryptographic Ingestion & Forensic Analyzer Initialized.' },
+    { type: 'system', text: '[NIST-AUDIT] Scanned against NIST SP 800-77 Rev. 1 specifications.' },
+    { type: 'alert', text: '[CRITICAL ALERT] Found 3DES-CBC (SWEET32 CVE-2016-2183) & DH Group 2 (Logjam CVE-2015-4000).' },
+    { type: 'info', text: 'Type "apply" to simulate live hotfix patch, "cve" for threat details, or "help" for commands.' }
   ]);
 
+  // Non-blocking asynchronous fetch to /api/generate-remediation
+  useEffect(() => {
+    let isMounted = true;
+
+    const fetchRemediation = async () => {
+      setIsLoadingPlaybook(true);
+      setAiError(null);
+
+      const payload = {
+        score: auditData?.posture?.score ?? 38,
+        threats: auditData?.threats && auditData.threats.length > 0 ? auditData.threats : [
+          { title: "SWEET32 Vulnerability: Deprecated 64-bit block cipher (CVE-2016-2183)" },
+          { title: "Logjam Vulnerability: 1024-bit DH group precomputation danger (CVE-2015-4000)" }
+        ],
+        posture: auditData?.posture ?? {
+          ikeVersion: { value: "IKEv1", status: "critical" },
+          encryption: { value: "3DES-CBC", status: "critical" },
+          dhGroup: { value: "Group 2 (MODP 1024-bit)", status: "critical" },
+          integrity: { value: "HMAC-MD5-96", status: "critical" },
+          pfs: { value: "DISABLED", status: "critical" },
+          mode: { value: "TUNNEL", status: "secure" }
+        }
+      };
+
+      try {
+        const res = await fetch('http://localhost:8000/api/generate-remediation', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+
+        if (!res.ok) {
+          throw new Error(`HTTP error ${res.status}`);
+        }
+
+        const data = await res.json();
+        if (isMounted) {
+          setAiPlaybook(data.remediation_playbook);
+        }
+      } catch (err: any) {
+        console.warn("AI remediation fetch error:", err);
+        if (isMounted) {
+          setAiError(err?.message || "Failed to connect to AI engine");
+        }
+      } finally {
+        if (isMounted) {
+          setIsLoadingPlaybook(false);
+        }
+      }
+    };
+
+    fetchRemediation();
+    return () => {
+      isMounted = false;
+    };
+  }, [auditData]);
+
   // Dynamic posture values based on auditData or hotfix simulation
-  const rawScore = auditData?.posture?.score ?? 42;
+  const rawScore = auditData?.posture?.score ?? 38;
   const score = isHotfixApplied ? 96 : rawScore;
-  const grade = isHotfixApplied 
-    ? 'GRADE A - HIGH ASSURANCE' 
-    : score >= 85 
-    ? 'GRADE A - NIST COMPLIANT' 
-    : score >= 60 
-    ? 'GRADE C - ELEVATED RISK' 
-    : 'GRADE D - CRITICAL VULNERABILITY';
+  const isPass = score >= 85;
 
   const fileName = auditData?.name || 'captured_border_gateway_ikev1.pcap';
   const packetCount = auditData?.stats?.packets || 14820;
   const byteVolume = auditData?.stats?.bytes || 12845000;
   const totalFlows = auditData?.flows?.length || 4;
 
-  // Extracted or derived crypto parameters
+  // Extracted or derived crypto parameters (Left Column renders INSTANTLY)
   const ikeVersion = isHotfixApplied ? 'IKEv2' : (auditData?.posture?.ikeVersion?.value || 'IKEv1');
   const ikeStatus = isHotfixApplied ? 'secure' : (auditData?.posture?.ikeVersion?.status || 'critical');
 
@@ -76,7 +135,7 @@ export default function ForensicReportView({
   const pfsStatus = isHotfixApplied ? 'ENABLED (PFS Curve25519)' : (auditData?.posture?.pfs?.value || 'DISABLED');
   const mode = auditData?.posture?.mode?.value || 'TUNNEL';
 
-  // Config Patches
+  // Vendor Config Fallbacks & Playbook Syntaxes
   const configSnippets = {
     strongswan: `# /etc/ipsec.conf - Project RAKSHAK Hardened Profile
 # Remediates SWEET32 (CVE-2016-2183) & Logjam (CVE-2015-4000)
@@ -136,7 +195,7 @@ ip xfrm policy add src 10.0.0.0/24 dst 10.1.0.0/24 dir out \\
   };
 
   const handleDownloadPatch = () => {
-    const text = configSnippets[activeSyntaxTab];
+    const text = (activeSyntaxTab === 'strongswan' && aiPlaybook) ? aiPlaybook : configSnippets[activeSyntaxTab];
     const blob = new Blob([text], { type: 'text/plain' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -158,7 +217,7 @@ ip xfrm policy add src 10.0.0.0/24 dst 10.1.0.0/24 dir out \\
       },
       posture: {
         score,
-        grade,
+        grade: isPass ? "PASS" : "FAIL",
         status: isHotfixApplied ? "REMEDIATED" : "VULNERABLE",
         parameters: {
           ikeVersion,
@@ -171,8 +230,7 @@ ip xfrm policy add src 10.0.0.0/24 dst 10.1.0.0/24 dir out \\
       },
       remediationPlan: {
         applied: isHotfixApplied,
-        recommendedProposal: "IKEv2 / AES-256-GCM / SHA-384 / DH Group 19 (ECP-256)",
-        activeSnippet: configSnippets[activeSyntaxTab]
+        playbook: aiPlaybook || configSnippets.strongswan
       }
     };
     const blob = new Blob([JSON.stringify(reportData, null, 2)], { type: 'application/json' });
@@ -194,16 +252,16 @@ ip xfrm policy add src 10.0.0.0/24 dst 10.1.0.0/24 dir out \\
     const newLogs = [...terminalLogs, { type: 'user', text: `$ ${shellInput}` }];
 
     if (cmd === 'help') {
-      newLogs.push({ type: 'info', text: 'TACTICAL COMMANDS: apply, cve, sweet32, logjam, patch, diff, reset, clear' });
+      newLogs.push({ type: 'info', text: 'TACTICAL COMMANDS: apply, cve, sweet32, logjam, patch, reset, clear' });
     } else if (cmd === 'apply' || cmd === 'hotfix') {
       setIsHotfixApplied(true);
       newLogs.push({ type: 'success', text: '[HOTFIX INITIATED] Transitioning IPsec Security Associations to NIST SP 800-77 profile...' });
       newLogs.push({ type: 'success', text: '[CIPHER UPGRADE] 3DES-CBC -> AES-256-GCM (128-bit ICV AEAD) complete.' });
       newLogs.push({ type: 'success', text: '[DH EXCHANGE] Group 2 (1024-bit MODP) -> Group 19 (ECP-256 Elliptic Curve) negotiated.' });
-      newLogs.push({ type: 'success', text: '[VERIFIED] New Posture Score: 96/100 (GRADE A - PASS). Zero cryptographic flaws remain.' });
+      newLogs.push({ type: 'success', text: '[VERIFIED] New Posture Score: 96/100 (GRADE: PASS). Zero cryptographic flaws remain.' });
     } else if (cmd === 'reset') {
       setIsHotfixApplied(false);
-      newLogs.push({ type: 'alert', text: '[RESET] Reverted to initial parsed PCAP state. Score: 42/100.' });
+      newLogs.push({ type: 'alert', text: `[RESET] Reverted to parsed PCAP baseline. Score: ${rawScore}/100.` });
     } else if (cmd === 'cve' || cmd === 'vulns') {
       newLogs.push({ type: 'alert', text: 'CVE-2016-2183 (SWEET32): Birthday collision attack in 64-bit block ciphers (3DES-CBC) [CVSS 7.5]' });
       newLogs.push({ type: 'alert', text: 'CVE-2015-4000 (Logjam): Precomputation of 1024-bit discrete logarithm primes breaks IKE DH Group 2 [CVSS 6.8]' });
@@ -212,7 +270,7 @@ ip xfrm policy add src 10.0.0.0/24 dst 10.1.0.0/24 dir out \\
       newLogs.push({ type: 'info', text: 'SWEET32 EXPLANATION: 3DES has a 64-bit block size. After ~32 GB of data encrypted with the same key, ciphertext blocks collide, allowing plaintext reconstruction.' });
     } else if (cmd === 'logjam') {
       newLogs.push({ type: 'info', text: 'LOGJAM EXPLANATION: DH Group 2 uses a static 1024-bit prime modulus. Adversaries precompute discrete log tables to decrypt sessions passively without detection.' });
-    } else if (cmd === 'patch' || cmd === 'diff') {
+    } else if (cmd === 'patch') {
       newLogs.push({ type: 'success', text: 'PROPOSED PATCH: ike=aes256gcm16-prfsha384-ecp384! esp=aes256gcm16-ecp384!' });
     } else if (cmd === 'clear') {
       setTerminalLogs([]);
@@ -230,15 +288,42 @@ ip xfrm policy add src 10.0.0.0/24 dst 10.1.0.0/24 dir out \\
     <div className="w-full max-w-[1400px] mx-auto space-y-6 animate-fadeIn pb-12 font-sans selection:bg-cyan-500/20 selection:text-cyan-200">
       
       {/* =========================================================================
-          1. TOP DOSSIER HEADER WITH POSTURE SCORE, GRADE & TACTICAL ACTIONS
+          TOP ACTION BAR (If invoked from PCAP Ingestion tab)
           ========================================================================= */}
-      <section className="relative overflow-hidden rounded-xl bg-white/[0.02] backdrop-blur-2xl border border-white/10 p-6 sm:p-8 shadow-2xl">
+      {(onUploadNew || onNavigateTab) && (
+        <div className="flex items-center justify-between px-1">
+          {onUploadNew ? (
+            <button
+              onClick={onUploadNew}
+              className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white/[0.03] hover:bg-white/[0.08] border border-white/10 text-xs font-mono text-slate-300 hover:text-white transition-colors cursor-pointer"
+            >
+              <ArrowLeft className="w-3.5 h-3.5 text-cyan-400" />
+              <span>INGEST ANOTHER PCAP</span>
+            </button>
+          ) : <div />}
+
+          {onNavigateTab && (
+            <button
+              onClick={() => onNavigateTab('Dashboard')}
+              className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-500/30 text-xs font-mono text-cyan-300 hover:text-cyan-200 transition-colors cursor-pointer"
+            >
+              <Activity className="w-3.5 h-3.5 text-cyan-400" />
+              <span>LIVE SOC TELEMETRY</span>
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* =========================================================================
+          1. TOP DOSSIER HEADER: MASSIVE POSTURE SCORE WITH DYNAMIC PASS/FAIL BADGE
+          ========================================================================= */}
+      <section className="relative overflow-hidden rounded-xl bg-white/[0.02] backdrop-blur-xl border border-white/[0.07] p-6 sm:p-8 shadow-2xl">
         {/* Subtle grid backdrop decoration */}
         <div className="absolute inset-0 bg-[radial-gradient(rgba(255,255,255,0.03)_1px,transparent_1px)] bg-[size:16px_16px] pointer-events-none opacity-40"></div>
 
         {/* Ambient Top Glow */}
         <div className={`absolute -top-24 left-1/4 w-96 h-36 blur-3xl pointer-events-none rounded-full transition-colors duration-700 ${
-          score >= 85 ? 'bg-cyan-500/15' : 'bg-rose-500/15'
+          isPass ? 'bg-cyan-500/15' : 'bg-rose-500/15'
         }`} />
 
         <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
@@ -254,14 +339,14 @@ ip xfrm policy add src 10.0.0.0/24 dst 10.1.0.0/24 dir out \\
               <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded text-[10px] font-mono uppercase tracking-widest border transition-colors duration-300 ${
                 isHotfixApplied
                   ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400 shadow-[0_0_15px_rgba(16,185,129,0.2)]'
-                  : score >= 85
+                  : isPass
                   ? 'bg-cyan-500/10 border-cyan-500/30 text-cyan-300'
                   : 'bg-rose-500/10 border-rose-500/30 text-rose-400 shadow-[0_0_15px_rgba(244,63,94,0.2)]'
               }`}>
                 <span className={`w-1.5 h-1.5 rounded-full ${
-                  isHotfixApplied || score >= 85 ? 'bg-cyan-400' : 'bg-rose-400 animate-ping'
+                  isHotfixApplied || isPass ? 'bg-cyan-400' : 'bg-rose-400 animate-ping'
                 }`} />
-                <span>{isHotfixApplied ? 'REMEDIATED / PATCH VERIFIED' : 'ACTIVE CRYPTANALYTIC AUDIT'}</span>
+                <span>{isHotfixApplied ? 'REMEDIATED / VERIFIED' : 'PASSIVE PCAP DISSECTION'}</span>
               </span>
 
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded bg-black/60 border border-white/10 text-[10px] font-mono text-slate-400">
@@ -278,12 +363,12 @@ ip xfrm policy add src 10.0.0.0/24 dst 10.1.0.0/24 dir out \\
                 </span>
               </h1>
               <p className="text-xs font-mono text-slate-400 mt-1 max-w-2xl leading-relaxed">
-                Passive cryptographic inspection of IPsec Phase 1 ISAKMP negotiation & Protocol 50 ESP payloads. 
-                Zero payload decryption required to identify cryptographic exposure and nation-state exploitability.
+                Autonomous cryptanalytic audit for IPsec Phase 1 ISAKMP proposal & Protocol 50 ESP payloads. 
+                Zero payload decryption required to expose cryptographic vulnerability.
               </p>
             </div>
 
-            {/* Quick summary stats pill bar */}
+            {/* Quick summary telemetry line */}
             <div className="flex flex-wrap items-center gap-4 pt-1 text-[11px] font-mono text-slate-400">
               <div>Packets Dissected: <span className="text-white font-bold">{packetCount.toLocaleString()}</span></div>
               <span className="text-slate-600">•</span>
@@ -291,19 +376,17 @@ ip xfrm policy add src 10.0.0.0/24 dst 10.1.0.0/24 dir out \\
               <span className="text-slate-600">•</span>
               <div>ESP Flows: <span className="text-white font-bold">{totalFlows}</span></div>
               <span className="text-slate-600">•</span>
-              <div>Quantum Threat Index: <span className={score >= 85 ? 'text-emerald-400 font-bold' : 'text-rose-400 font-bold'}>
-                {isHotfixApplied ? 'LOW (NIST LEVEL 3)' : 'HIGH (DISCRETE LOG EXPOSURE)'}
-              </span></div>
+              <div>AI Inference: <span className="text-emerald-400 font-bold">GROQ LLAMA-3.3 70B</span></div>
             </div>
           </div>
 
-          {/* Right: Big Radial / Numeric Posture Gauge & Tactical Actions */}
+          {/* Right: Massive Posture Score & Dynamic PASS/FAIL Badge */}
           <div className="flex flex-col sm:flex-row items-center gap-6 shrink-0 pt-4 lg:pt-0">
-            {/* Score Ring Display */}
-            <div className={`relative flex items-center justify-center w-32 h-32 rounded-2xl bg-black/80 border p-4 backdrop-blur-xl transition-all duration-500 ${
-              score >= 85 
-                ? 'border-cyan-500/40 shadow-[0_0_30px_rgba(6,182,212,0.25)]' 
-                : 'border-rose-500/50 shadow-[0_0_30px_rgba(244,63,94,0.3)]'
+            {/* Massive Score Ring Display */}
+            <div className={`relative flex items-center justify-center w-36 h-36 rounded-2xl bg-black/80 border p-4 backdrop-blur-xl transition-all duration-500 ${
+              isPass 
+                ? 'border-cyan-500/40 shadow-[0_0_35px_rgba(6,182,212,0.25)]' 
+                : 'border-rose-500/50 shadow-[0_0_35px_rgba(244,63,94,0.3)]'
             }`}>
               {/* Outer circular SVG ring */}
               <svg className="w-full h-full -rotate-90 transform" viewBox="0 0 100 100">
@@ -326,7 +409,7 @@ ip xfrm policy add src 10.0.0.0/24 dst 10.1.0.0/24 dir out \\
                   strokeDashoffset={263.89 - (263.89 * score) / 100}
                   strokeLinecap="round"
                   className={`transition-all duration-1000 ease-out ${
-                    score >= 85 ? 'text-cyan-400' : 'text-rose-500'
+                    isPass ? 'text-cyan-400' : 'text-rose-500'
                   }`}
                   fill="transparent"
                 />
@@ -334,25 +417,25 @@ ip xfrm policy add src 10.0.0.0/24 dst 10.1.0.0/24 dir out \\
 
               {/* Inner score text */}
               <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-                <div className={`text-3xl font-mono font-black tracking-tight ${
-                  score >= 85 ? 'text-cyan-300' : 'text-rose-400'
+                <div className={`text-4xl font-mono font-black tracking-tight ${
+                  isPass ? 'text-cyan-300' : 'text-rose-400'
                 }`}>
                   {score}
                 </div>
-                <div className="text-[9px] font-mono tracking-widest text-slate-500 uppercase">
+                <div className="text-[10px] font-mono tracking-widest text-slate-500 uppercase mt-0.5">
                   / 100 POSTURE
                 </div>
               </div>
             </div>
 
-            {/* Score Grade Badge & Action Buttons */}
+            {/* Dynamic PASS / FAIL Badge & Action Buttons */}
             <div className="space-y-3 flex flex-col items-center sm:items-start">
-              <div className={`px-3.5 py-1.5 rounded-lg border text-xs font-mono font-bold tracking-wider uppercase text-center ${
-                score >= 85 
-                  ? 'bg-cyan-500/10 border-cyan-500/40 text-cyan-300 shadow-[0_0_15px_rgba(6,182,212,0.2)]' 
-                  : 'bg-rose-500/10 border-rose-500/40 text-rose-300 shadow-[0_0_15px_rgba(244,63,94,0.25)]'
+              <div className={`px-4 py-2 rounded-lg border text-sm font-mono font-bold tracking-widest uppercase text-center ${
+                isPass 
+                  ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300 shadow-[0_0_20px_rgba(16,185,129,0.25)]' 
+                  : 'bg-rose-500/15 border-rose-500/40 text-rose-300 shadow-[0_0_20px_rgba(244,63,94,0.3)]'
               }`}>
-                {grade}
+                {isPass ? 'PASS (NIST COMPLIANT)' : 'FAIL - CRITICAL RISK'}
               </div>
 
               {/* Action buttons stack */}
@@ -362,7 +445,7 @@ ip xfrm policy add src 10.0.0.0/24 dst 10.1.0.0/24 dir out \\
                   className="flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 hover:border-cyan-400 text-cyan-200 tracking-wider transition-all duration-200 cursor-pointer shadow-[0_0_20px_rgba(6,182,212,0.15)] font-semibold"
                 >
                   <Download className="w-3.5 h-3.5" />
-                  <span>DOWNLOAD REMEDIATION PATCH</span>
+                  <span>DOWNLOAD PATCH</span>
                 </button>
 
                 <div className="flex items-center gap-2">
@@ -373,16 +456,6 @@ ip xfrm policy add src 10.0.0.0/24 dst 10.1.0.0/24 dir out \\
                     <Share2 className="w-3 h-3 text-cyan-400" />
                     <span>EXPORT JSON</span>
                   </button>
-
-                  {onNavigateTab && (
-                    <button
-                      onClick={() => onNavigateTab('Dashboard')}
-                      className="flex-1 flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/[0.03] hover:bg-white/[0.08] border border-white/10 text-slate-300 hover:text-white transition-colors cursor-pointer text-[11px]"
-                    >
-                      <Activity className="w-3 h-3 text-emerald-400" />
-                      <span>LIVE SOC</span>
-                    </button>
-                  )}
 
                   {onReset && (
                     <button
@@ -405,13 +478,13 @@ ip xfrm policy add src 10.0.0.0/24 dst 10.1.0.0/24 dir out \\
 
       {/* =========================================================================
           2. TWO-COLUMN GRID:
-             LEFT: Cryptographic Breakdown (IKE, Cipher, DH Group, SPIs)
-             RIGHT: AI Remediation Playbook (Terminal, Patches, Interactive CLI)
+             LEFT: Cryptographic Breakdown Matrix (Renders INSTANTLY)
+             RIGHT: AI Remediation Playbook (With Glowing "Awaiting..." State)
           ========================================================================= */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         
         {/* =====================================================================
-            LEFT COLUMN (7 cols): CRYPTOGRAPHIC BREAKDOWN & FORENSIC AUDIT
+            LEFT COLUMN (7 cols): CRYPTOGRAPHIC BREAKDOWN MATRIX (INSTANT RENDER)
             ===================================================================== */}
         <div className="lg:col-span-7 space-y-6">
 
@@ -419,15 +492,15 @@ ip xfrm policy add src 10.0.0.0/24 dst 10.1.0.0/24 dir out \\
           <div className="flex items-center justify-between px-1">
             <div className="flex items-center gap-2 text-xs font-mono uppercase tracking-widest text-slate-400">
               <Key className="w-4 h-4 text-cyan-400" />
-              <span>CRYPTOGRAPHIC ATTRIBUTE BREAKDOWN</span>
+              <span>CRYPTOGRAPHIC BREAKDOWN MATRIX</span>
             </div>
-            <span className="text-[10px] font-mono text-slate-500">
-              RFC 8247 / NIST SP 800-77 AUDIT
+            <span className="text-[10px] font-mono text-cyan-400 font-bold">
+              PARSED INSTANTLY
             </span>
           </div>
 
           {/* 1. Protocol Stack & Handshake Evaluation */}
-          <div className={`p-5 rounded-xl bg-white/[0.02] backdrop-blur-xl border transition-all duration-300 ${
+          <div className={`p-5 rounded-xl bg-white/[0.02] backdrop-blur-xl border border-white/[0.07] transition-all duration-300 ${
             ikeStatus === 'secure' 
               ? 'border-cyan-500/30 shadow-[0_0_20px_rgba(6,182,212,0.1)]' 
               : 'border-rose-500/40 shadow-[0_0_20px_rgba(244,63,94,0.15)]'
@@ -494,7 +567,7 @@ ip xfrm policy add src 10.0.0.0/24 dst 10.1.0.0/24 dir out \\
           </div>
 
           {/* 2. Symmetric Encryption & Cipher Suite Audit */}
-          <div className={`p-5 rounded-xl bg-white/[0.02] backdrop-blur-xl border transition-all duration-300 ${
+          <div className={`p-5 rounded-xl bg-white/[0.02] backdrop-blur-xl border border-white/[0.07] transition-all duration-300 ${
             cipherStatus === 'secure' 
               ? 'border-cyan-500/30 shadow-[0_0_20px_rgba(6,182,212,0.1)]' 
               : 'border-rose-500/40 shadow-[0_0_20px_rgba(244,63,94,0.15)]'
@@ -561,7 +634,7 @@ ip xfrm policy add src 10.0.0.0/24 dst 10.1.0.0/24 dir out \\
           </div>
 
           {/* 3. Diffie-Hellman Key Exchange & Integrity Hash */}
-          <div className={`p-5 rounded-xl bg-white/[0.02] backdrop-blur-xl border transition-all duration-300 ${
+          <div className={`p-5 rounded-xl bg-white/[0.02] backdrop-blur-xl border border-white/[0.07] transition-all duration-300 ${
             dhStatus === 'secure' 
               ? 'border-cyan-500/30 shadow-[0_0_20px_rgba(6,182,212,0.1)]' 
               : 'border-rose-500/40 shadow-[0_0_20px_rgba(244,63,94,0.15)]'
@@ -605,11 +678,11 @@ ip xfrm policy add src 10.0.0.0/24 dst 10.1.0.0/24 dir out \\
 
               <div className="p-3 rounded-lg bg-black/40 border border-white/[0.05]">
                 <div className="text-[10px] text-slate-500 uppercase tracking-wider">NIST Compliance</div>
-                <div className={`text-base font-bold mt-1 ${score >= 85 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                  {score >= 85 ? 'SP 800-77r1 PASS' : 'NON-COMPLIANT'}
+                <div className={`text-base font-bold mt-1 ${isPass ? 'text-emerald-400' : 'text-rose-400'}`}>
+                  {isPass ? 'SP 800-77r1 PASS' : 'NON-COMPLIANT'}
                 </div>
                 <div className="text-[9px] text-slate-400 mt-1">
-                  {score >= 85 ? 'Zero Discrepancies' : 'Immediate Remediation Req.'}
+                  {isPass ? 'Zero Discrepancies' : 'Immediate Remediation Req.'}
                 </div>
               </div>
             </div>
@@ -627,70 +700,10 @@ ip xfrm policy add src 10.0.0.0/24 dst 10.1.0.0/24 dir out \\
             )}
           </div>
 
-          {/* 4. Active ESP SPI Flows Table */}
-          <div className="p-5 rounded-xl bg-white/[0.02] backdrop-blur-xl border border-white/10 space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-white/[0.06]">
-              <div className="flex items-center gap-2.5">
-                <Activity className="w-4 h-4 text-cyan-400" />
-                <h3 className="text-sm font-mono font-bold uppercase tracking-wider text-white">
-                  Identified ESP SPI Security Associations
-                </h3>
-              </div>
-              <span className="text-[10px] font-mono text-cyan-400">
-                PROTOCOL 50 FLOWS
-              </span>
-            </div>
-
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs font-mono">
-                <thead>
-                  <tr className="text-slate-500 border-b border-white/[0.05] text-[10px] uppercase tracking-wider">
-                    <th className="pb-2">SPI (Hex)</th>
-                    <th className="pb-2">Source Peer</th>
-                    <th className="pb-2">Destination Peer</th>
-                    <th className="pb-2 text-right">Packets</th>
-                    <th className="pb-2 text-right">Volume</th>
-                    <th className="pb-2 text-center">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-white/[0.03] text-slate-300">
-                  <tr className="hover:bg-white/[0.02] transition-colors">
-                    <td className="py-2.5 font-bold text-cyan-300">0x8A92F1B4</td>
-                    <td className="py-2.5">198.51.100.10:4500</td>
-                    <td className="py-2.5">198.51.100.1:4500</td>
-                    <td className="py-2.5 text-right">8,420</td>
-                    <td className="py-2.5 text-right">7.4 MB</td>
-                    <td className="py-2.5 text-center">
-                      <span className={`px-2 py-0.5 rounded text-[9px] font-bold ${
-                        isHotfixApplied ? 'bg-emerald-500/10 text-emerald-400' : 'bg-rose-500/10 text-rose-400'
-                      }`}>
-                        {isHotfixApplied ? 'SECURE' : 'EXPOSED'}
-                      </span>
-                    </td>
-                  </tr>
-                  <tr className="hover:bg-white/[0.02] transition-colors">
-                    <td className="py-2.5 font-bold text-cyan-300">0x3C49E012</td>
-                    <td className="py-2.5">198.51.100.1:4500</td>
-                    <td className="py-2.5">198.51.100.10:4500</td>
-                    <td className="py-2.5 text-right">6,400</td>
-                    <td className="py-2.5 text-right">5.4 MB</td>
-                    <td className="py-2.5 text-center">
-                      <span className={`px-2 py-0.5 rounded text-[9px] font-bold ${
-                        isHotfixApplied ? 'bg-emerald-500/10 text-emerald-400' : 'bg-rose-500/10 text-rose-400'
-                      }`}>
-                        {isHotfixApplied ? 'SECURE' : 'EXPOSED'}
-                      </span>
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
-
         </div>
 
         {/* =====================================================================
-            RIGHT COLUMN (5 cols): AI REMEDIATION PLAYBOOK & TACTICAL TERMINAL
+            RIGHT COLUMN (5 cols): AI REMEDIATION PLAYBOOK
             ===================================================================== */}
         <div className="lg:col-span-5 space-y-6">
 
@@ -700,162 +713,194 @@ ip xfrm policy add src 10.0.0.0/24 dst 10.1.0.0/24 dir out \\
               <Sparkles className="w-4 h-4 text-emerald-400" />
               <span>AI REMEDIATION PLAYBOOK</span>
             </div>
-            <span className="text-[10px] font-mono text-emerald-400">
+            <span className="text-[10px] font-mono text-emerald-400 font-bold">
               GROQ LLAMA-3.3 70B
             </span>
           </div>
 
-          {/* Terminal Card Container */}
-          <div className="rounded-xl overflow-hidden bg-black/90 border border-white/10 shadow-[0_0_50px_rgba(0,0,0,0.8)] flex flex-col">
-            
-            {/* Terminal Window Chrome Titlebar */}
-            <div className="px-4 py-3 bg-white/[0.03] border-b border-white/[0.08] flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-full bg-rose-500/80 inline-block border border-rose-400/40"></span>
-                  <span className="w-2.5 h-2.5 rounded-full bg-amber-500/80 inline-block border border-amber-400/40"></span>
-                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-500/80 inline-block border border-emerald-400/40"></span>
-                </div>
-                <div className="text-[11px] font-mono font-bold text-slate-300 tracking-wider flex items-center gap-1.5 pl-2 border-l border-white/10">
-                  <TerminalIcon className="w-3.5 h-3.5 text-emerald-400" />
-                  <span>RAKSHAK-AI-REMEDIATION-ENGINE</span>
-                </div>
+          {/* Loading State: Glowing "AWAITING AI POSTURE REASONING..." */}
+          {isLoadingPlaybook ? (
+            <div className="rounded-xl overflow-hidden bg-black/90 border border-cyan-500/40 shadow-[0_0_50px_rgba(0,240,255,0.18)] flex flex-col p-8 items-center justify-center min-h-[500px] text-center relative backdrop-blur-xl">
+              <div className="absolute inset-0 bg-[radial-gradient(rgba(0,240,255,0.06)_1px,transparent_1px)] bg-[size:16px_16px] pointer-events-none"></div>
+
+              {/* Glowing animated spinner & rings */}
+              <div className="relative w-20 h-20 mb-6 flex items-center justify-center">
+                <div className="absolute inset-0 rounded-full border-2 border-cyan-400/20 animate-ping"></div>
+                <div className="absolute inset-0 rounded-full border-2 border-dashed border-cyan-400/60 animate-spin"></div>
+                <Sparkles className="w-8 h-8 text-cyan-400 animate-pulse drop-shadow-[0_0_10px_rgba(0,240,255,0.8)]" />
               </div>
 
-              <div className="flex items-center gap-1.5 px-2 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/25 text-[9px] font-mono text-emerald-400 font-bold tracking-wider">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-                <span>LPU ACTIVE</span>
-              </div>
-            </div>
-
-            {/* Target Hardware / Vendor Syntax Selector */}
-            <div className="flex border-b border-white/[0.06] bg-black/40 overflow-x-auto text-[10px] font-mono">
-              {[
-                { id: 'strongswan', label: 'strongSwan' },
-                { id: 'cisco', label: 'Cisco IOS-XE' },
-                { id: 'libreswan', label: 'Libreswan' },
-                { id: 'linux_xfrm', label: 'Linux XFRM' }
-              ].map(tab => (
-                <button
-                  key={tab.id}
-                  onClick={() => setActiveSyntaxTab(tab.id as any)}
-                  className={`px-3.5 py-2.5 whitespace-nowrap uppercase tracking-wider transition-colors cursor-pointer ${
-                    activeSyntaxTab === tab.id
-                      ? 'text-cyan-300 font-bold bg-white/[0.04] border-b-2 border-cyan-400'
-                      : 'text-slate-400 hover:text-slate-200 hover:bg-white/[0.02]'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
-
-            {/* Code Block with Copy Action */}
-            <div className="relative p-4 bg-[#05070a] border-b border-white/[0.06]">
-              <div className="flex items-center justify-between text-[10px] font-mono text-slate-500 mb-2">
-                <span>// NIST SP 800-77r1 QUANTUM-HARDENED PROPOSAL</span>
-                <button
-                  onClick={() => handleCopy(configSnippets[activeSyntaxTab])}
-                  className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-cyan-300 transition-colors cursor-pointer text-[10px]"
-                >
-                  {copied ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3 text-cyan-400" />}
-                  <span>{copied ? 'COPIED!' : 'COPY CONFIG'}</span>
-                </button>
+              <div className="text-sm font-mono font-bold tracking-widest text-cyan-300 uppercase animate-pulse flex items-center gap-2">
+                <span>AWAITING AI POSTURE REASONING...</span>
               </div>
 
-              <pre className="text-[11px] font-mono text-emerald-300/90 leading-relaxed overflow-x-auto max-h-56 p-3 rounded bg-black/70 border border-white/[0.05] custom-scrollbar selection:bg-emerald-500/20">
-                <code>{configSnippets[activeSyntaxTab]}</code>
-              </pre>
-            </div>
+              <p className="text-xs font-mono text-slate-400 mt-2 max-w-sm leading-relaxed">
+                Synthesizing cryptographic telemetry via Groq Llama-3.3-70B LPU engine. 
+                Constructing root cause analysis and strongSwan hardening patch...
+              </p>
 
-            {/* Interactive Terminal Shell & Hotfix Simulator */}
-            <div className="p-4 bg-black/60 flex-1 flex flex-col justify-between space-y-3">
-              <div className="space-y-1.5 max-h-48 overflow-y-auto text-[11px] font-mono custom-scrollbar pr-2">
-                {terminalLogs.map((log, idx) => (
-                  <div key={idx} className="leading-relaxed">
-                    {log.type === 'system' && (
-                      <span className="text-cyan-400">{log.text}</span>
-                    )}
-                    {log.type === 'alert' && (
-                      <span className="text-rose-400">{log.text}</span>
-                    )}
-                    {log.type === 'warning' && (
-                      <span className="text-amber-400">{log.text}</span>
-                    )}
-                    {log.type === 'info' && (
-                      <span className="text-slate-400">{log.text}</span>
-                    )}
-                    {log.type === 'success' && (
-                      <span className="text-emerald-400 font-bold">{log.text}</span>
-                    )}
-                    {log.type === 'user' && (
-                      <span className="text-white font-bold">{log.text}</span>
-                    )}
+              <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5 text-[10px] font-mono text-slate-500">
+                <span className="px-2.5 py-1 rounded bg-cyan-500/10 border border-cyan-500/25 text-cyan-400 font-bold">
+                  POSTURE: {rawScore}/100
+                </span>
+                <span className="px-2.5 py-1 rounded bg-white/[0.04] border border-white/10 text-slate-300">
+                  NIST SP 800-77 Rev. 1
+                </span>
+              </div>
+            </div>
+          ) : (
+            /* Resolved State: AI Remediation Terminal Code-Block */
+            <div className="rounded-xl overflow-hidden bg-black/90 border border-white/[0.07] shadow-[0_0_50px_rgba(0,0,0,0.8)] flex flex-col">
+              
+              {/* Terminal Window Chrome Titlebar */}
+              <div className="px-4 py-3 bg-white/[0.03] border-b border-white/[0.08] flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <div className="flex items-center gap-1.5">
+                    <span className="w-2.5 h-2.5 rounded-full bg-rose-500/80 inline-block border border-rose-400/40"></span>
+                    <span className="w-2.5 h-2.5 rounded-full bg-amber-500/80 inline-block border border-amber-400/40"></span>
+                    <span className="w-2.5 h-2.5 rounded-full bg-emerald-500/80 inline-block border border-emerald-400/40"></span>
                   </div>
+                  <div className="text-[11px] font-mono font-bold text-slate-300 tracking-wider flex items-center gap-1.5 pl-2 border-l border-white/10">
+                    <TerminalIcon className="w-3.5 h-3.5 text-emerald-400" />
+                    <span>RAKSHAK-AI-REMEDIATION-ENGINE</span>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-1.5 px-2 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/25 text-[9px] font-mono text-emerald-400 font-bold tracking-wider">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                  <span>GROQ LPU READY</span>
+                </div>
+              </div>
+
+              {/* Hardware Vendor Syntax Selector */}
+              <div className="flex border-b border-white/[0.06] bg-black/40 overflow-x-auto text-[10px] font-mono">
+                {[
+                  { id: 'strongswan', label: 'strongSwan (NTRO Default)' },
+                  { id: 'cisco', label: 'Cisco IOS-XE' },
+                  { id: 'libreswan', label: 'Libreswan' },
+                  { id: 'linux_xfrm', label: 'Linux XFRM' }
+                ].map(tab => (
+                  <button
+                    key={tab.id}
+                    onClick={() => setActiveSyntaxTab(tab.id as any)}
+                    className={`px-3.5 py-2.5 whitespace-nowrap uppercase tracking-wider transition-colors cursor-pointer ${
+                      activeSyntaxTab === tab.id
+                        ? 'text-cyan-300 font-bold bg-white/[0.04] border-b-2 border-cyan-400'
+                        : 'text-slate-400 hover:text-slate-200 hover:bg-white/[0.02]'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
                 ))}
               </div>
 
-              {/* Command Input Form */}
-              <form onSubmit={handleTerminalSubmit} className="flex items-center gap-2 pt-2 border-t border-white/[0.06]">
-                <span className="text-emerald-400 font-mono text-xs font-bold">$</span>
-                <input
-                  type="text"
-                  value={shellInput}
-                  onChange={(e) => setShellInput(e.target.value)}
-                  placeholder="Type 'apply' to hotfix, 'cve' for flaws, 'help'..."
-                  className="flex-1 bg-transparent text-xs font-mono text-white placeholder-slate-600 focus:outline-none"
-                />
-                <button
-                  type="submit"
-                  className="px-3 py-1 rounded bg-white/[0.04] hover:bg-white/[0.08] text-slate-300 hover:text-white border border-white/10 text-[10px] font-mono transition-colors cursor-pointer"
-                >
-                  EXEC
-                </button>
-              </form>
-            </div>
+              {/* AI-Generated Playbook Block */}
+              <div className="relative p-4 bg-[#05070a] border-b border-white/[0.06]">
+                <div className="flex items-center justify-between text-[10px] font-mono text-slate-500 mb-2">
+                  <span>// LLAMA-3.3-70B AI REASONING OUTPUT</span>
+                  <button
+                    onClick={() => handleCopy(aiPlaybook || configSnippets[activeSyntaxTab])}
+                    className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-cyan-300 transition-colors cursor-pointer text-[10px]"
+                  >
+                    {copied ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3 text-cyan-400" />}
+                    <span>{copied ? 'COPIED!' : 'COPY PLAYBOOK'}</span>
+                  </button>
+                </div>
 
-            {/* One-click Hotfix Button */}
-            <div className="p-4 bg-white/[0.02] border-t border-white/[0.08] flex items-center justify-between">
-              <div>
-                <div className="text-[11px] font-mono text-white font-bold flex items-center gap-1.5">
-                  <Zap className="w-3.5 h-3.5 text-amber-400" />
-                  <span>Simulate Gateway Hotfix</span>
-                </div>
-                <div className="text-[9px] font-mono text-slate-500">
-                  Transfers live tunnel to AES-256-GCM / ECP-384
-                </div>
+                <pre className="text-[11px] font-mono text-emerald-300/90 leading-relaxed overflow-x-auto max-h-72 p-3.5 rounded bg-black/70 border border-white/[0.05] custom-scrollbar selection:bg-emerald-500/20 whitespace-pre-wrap">
+                  <code>{aiPlaybook || configSnippets[activeSyntaxTab]}</code>
+                </pre>
               </div>
 
-              {isHotfixApplied ? (
-                <button
-                  onClick={() => setIsHotfixApplied(false)}
-                  className="px-4 py-2 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-slate-300 font-mono text-xs cursor-pointer transition-colors"
-                >
-                  REVERT TO PCAP
-                </button>
-              ) : (
-                <button
-                  onClick={() => {
-                    setIsHotfixApplied(true);
-                    setTerminalLogs(prev => [
-                      ...prev,
-                      { type: 'user', text: '$ hotfix --enforce-nist-800-77' },
-                      { type: 'success', text: '[APPLYING] Upgrading SA to IKEv2 / AES-256-GCM / Group 19...' },
-                      { type: 'success', text: '[SUCCESS] Posture improved from 42 to 96 (+54 pts). GRADE A.' }
-                    ]);
-                  }}
-                  className="px-4 py-2 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 font-mono text-xs font-bold tracking-wider cursor-pointer transition-all duration-200 shadow-[0_0_20px_rgba(16,185,129,0.2)] flex items-center gap-2"
-                >
-                  <Play className="w-3 h-3 fill-emerald-400" />
-                  <span>SIMULATE HOTFIX</span>
-                </button>
-              )}
-            </div>
+              {/* Interactive Tactical Sandbox CLI */}
+              <div className="p-4 bg-black/60 flex-1 flex flex-col justify-between space-y-3">
+                <div className="space-y-1.5 max-h-36 overflow-y-auto text-[11px] font-mono custom-scrollbar pr-2">
+                  {terminalLogs.map((log, idx) => (
+                    <div key={idx} className="leading-relaxed">
+                      {log.type === 'system' && (
+                        <span className="text-cyan-400">{log.text}</span>
+                      )}
+                      {log.type === 'alert' && (
+                        <span className="text-rose-400">{log.text}</span>
+                      )}
+                      {log.type === 'warning' && (
+                        <span className="text-amber-400">{log.text}</span>
+                      )}
+                      {log.type === 'info' && (
+                        <span className="text-slate-400">{log.text}</span>
+                      )}
+                      {log.type === 'success' && (
+                        <span className="text-emerald-400 font-bold">{log.text}</span>
+                      )}
+                      {log.type === 'user' && (
+                        <span className="text-white font-bold">{log.text}</span>
+                      )}
+                    </div>
+                  ))}
+                </div>
 
-          </div>
+                {/* Command Input Form */}
+                <form onSubmit={handleTerminalSubmit} className="flex items-center gap-2 pt-2 border-t border-white/[0.06]">
+                  <span className="text-emerald-400 font-mono text-xs font-bold">$</span>
+                  <input
+                    type="text"
+                    value={shellInput}
+                    onChange={(e) => setShellInput(e.target.value)}
+                    placeholder="Type 'apply' to hotfix, 'cve' for flaws, 'help'..."
+                    className="flex-1 bg-transparent text-xs font-mono text-white placeholder-slate-600 focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    className="px-3 py-1 rounded bg-white/[0.04] hover:bg-white/[0.08] text-slate-300 hover:text-white border border-white/10 text-[10px] font-mono transition-colors cursor-pointer"
+                  >
+                    EXEC
+                  </button>
+                </form>
+              </div>
+
+              {/* One-click Hotfix Button */}
+              <div className="p-4 bg-white/[0.02] border-t border-white/[0.08] flex items-center justify-between">
+                <div>
+                  <div className="text-[11px] font-mono text-white font-bold flex items-center gap-1.5">
+                    <Zap className="w-3.5 h-3.5 text-amber-400" />
+                    <span>Simulate Gateway Hotfix</span>
+                  </div>
+                  <div className="text-[9px] font-mono text-slate-500">
+                    Transfers live tunnel to AES-256-GCM / ECP-384
+                  </div>
+                </div>
+
+                {isHotfixApplied ? (
+                  <button
+                    onClick={() => setIsHotfixApplied(false)}
+                    className="px-4 py-2 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-slate-300 font-mono text-xs cursor-pointer transition-colors"
+                  >
+                    REVERT TO BASELINE
+                  </button>
+                ) : (
+                  <button
+                    onClick={() => {
+                      setIsHotfixApplied(true);
+                      setTerminalLogs(prev => [
+                        ...prev,
+                        { type: 'user', text: '$ hotfix --enforce-nist-800-77' },
+                        { type: 'success', text: '[APPLYING] Upgrading SA to IKEv2 / AES-256-GCM / Group 19...' },
+                        { type: 'success', text: '[SUCCESS] Posture improved from 38 to 96 (+58 pts). PASS.' }
+                      ]);
+                    }}
+                    className="px-4 py-2 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 font-mono text-xs font-bold tracking-wider cursor-pointer transition-all duration-200 shadow-[0_0_20px_rgba(16,185,129,0.2)] flex items-center gap-2"
+                  >
+                    <Play className="w-3 h-3 fill-emerald-400" />
+                    <span>SIMULATE HOTFIX</span>
+                  </button>
+                )}
+              </div>
+
+            </div>
+          )}
 
           {/* Hardening Checklist Card */}
-          <div className="p-5 rounded-xl bg-white/[0.02] backdrop-blur-xl border border-white/10 space-y-3 text-xs font-mono">
+          <div className="p-5 rounded-xl bg-white/[0.02] backdrop-blur-xl border border-white/[0.07] space-y-3 text-xs font-mono">
             <h4 className="text-xs font-mono font-bold uppercase tracking-wider text-white flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4 text-cyan-400" />
               <span>Remediation Roadmap Checklist</span>
