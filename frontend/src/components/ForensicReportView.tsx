@@ -52,6 +52,13 @@ export default function ForensicReportView({
   const byteVolume = auditData?.stats?.bytes || 0;
   const totalFlows = auditData?.esp_flows ?? auditData?.flows?.length ?? 0;
 
+  // Non-IPsec Traffic Profiler Extraction (Zero-State View)
+  const trafficProfile = auditData?.traffic_profile;
+  const encryptedRatio = trafficProfile?.encrypted_ratio ?? 0;
+  const plaintextRatio = trafficProfile?.plaintext_ratio ?? 0;
+  const topProtocols = trafficProfile?.top_protocols || {};
+  const topProtocolsEntries = Object.entries(topProtocols);
+
   // Cryptographic Parameters extraction
   const ikeVersion = auditData?.posture?.ikeVersion?.value || '—';
   const ikeStatus = auditData?.posture?.ikeVersion?.status;
@@ -453,6 +460,73 @@ export default function ForensicReportView({
             The dissected packet trace does not contain IPsec Phase 1 ISAKMP negotiation (UDP 500 / 4500) or Protocol 50 ESP payloads. 
             Cryptographic parameter breakdown and prescriptive AI remediation playbooks require active IPsec traffic.
           </p>
+
+          {/* Subtle Elegant Divider & Network Traffic Baseline */}
+          <div className="w-full max-w-3xl mx-auto border-t border-amber-500/20 pt-6">
+            <div className="flex items-center justify-between mb-3 px-1">
+              <span className="text-[10px] font-mono uppercase tracking-widest text-amber-500/70 font-semibold">
+                Network Traffic Baseline
+              </span>
+              <span className="text-[10px] font-mono text-gray-500">
+                Rule-Based Profiler
+              </span>
+            </div>
+
+            {/* 3 Minimalist Stat Blocks */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-left">
+              {/* Block 1: Encrypted Traffic (TLS/SSH) */}
+              <div className="rounded-lg bg-black/40 border border-amber-500/20 p-3.5 flex flex-col justify-between">
+                <span className="text-[11px] font-mono text-gray-400">
+                  Encrypted Traffic (TLS/SSH)
+                </span>
+                <div className="mt-2 flex items-baseline gap-1.5">
+                  <span className="text-xl font-mono font-bold text-amber-400/90">
+                    {encryptedRatio}%
+                  </span>
+                  <span className="text-[10px] font-mono text-gray-500">
+                    TCP 443, 853, 22
+                  </span>
+                </div>
+              </div>
+
+              {/* Block 2: Cleartext Traffic (HTTP/DNS) */}
+              <div className="rounded-lg bg-black/40 border border-amber-500/20 p-3.5 flex flex-col justify-between">
+                <span className="text-[11px] font-mono text-gray-400">
+                  Cleartext Traffic (HTTP/DNS)
+                </span>
+                <div className="mt-2 flex items-baseline gap-1.5">
+                  <span className="text-xl font-mono font-bold text-amber-400/90">
+                    {plaintextRatio}%
+                  </span>
+                  <span className="text-[10px] font-mono text-gray-500">
+                    TCP/UDP 80, 21, 23, 53
+                  </span>
+                </div>
+              </div>
+
+              {/* Block 3: Dominant Protocols */}
+              <div className="rounded-lg bg-black/40 border border-amber-500/20 p-3.5 flex flex-col justify-between">
+                <span className="text-[11px] font-mono text-gray-400 mb-2">
+                  Dominant Protocols
+                </span>
+                <div className="flex flex-wrap gap-1.5 items-center">
+                  {topProtocolsEntries.length > 0 ? (
+                    topProtocolsEntries.map(([proto, count]) => (
+                      <span 
+                        key={proto}
+                        className="px-2 py-0.5 rounded bg-amber-500/10 border border-amber-500/20 text-[10px] font-mono text-amber-400/80 font-medium"
+                      >
+                        {proto} <span className="text-gray-300 font-semibold">({count})</span>
+                      </span>
+                    ))
+                  ) : (
+                    <span className="text-[11px] font-mono text-gray-500">—</span>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+
           {handleResetOrUploadNew && (
             <div className="pt-3">
               <button

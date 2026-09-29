@@ -4,7 +4,7 @@ Strict Zero-Tolerance Real Dissection without synthetic / fallback defaults.
 """
 
 import scapy.all as scapy
-from scapy.layers.inet import IP, UDP
+from scapy.layers.inet import IP, UDP, TCP, ICMP
 from scapy.layers.ipsec import ESP
 from scapy.layers.isakmp import ISAKMP, ISAKMP_payload_Transform, ISAKMP_payload_Proposal
 try:
@@ -210,7 +210,7 @@ def analyze_pcap(filepath: str) -> Dict[str, Any]:
 
     total_packets = len(packets)
     if total_packets == 0:
-        return _build_no_ipsec_response(filename, 0)
+        return _build_no_ipsec_response(filename, 0, [])
 
     # Telemetry and Dissection state
     ike_packets_count = 0
@@ -391,7 +391,7 @@ def analyze_pcap(filepath: str) -> Dict[str, Any]:
     # STRICT PURGE CHECK: Zero IKE / ESP packets -> Return NO_IPSEC_TRAFFIC
     # =========================================================================
     if ike_packets_count == 0 and esp_packets_count == 0:
-        return _build_no_ipsec_response(filename, total_packets)
+        return _build_no_ipsec_response(filename, total_packets, packets)
 
     detected_mode = "TUNNEL" if (esp_packets_count > 0 or ike_sessions) else "Unknown / Not Detected"
     
@@ -674,12 +674,87 @@ def analyze_pcap(filepath: str) -> Dict[str, Any]:
         "stats": stats,
         "captureStats": stats,
         "traffic": traffic_dist,
-        "timeseries": []
+        "timeseries": [],
+        "traffic_profile": None
     }
 
 
-def _build_no_ipsec_response(filename: str, total_packets: int) -> Dict[str, Any]:
+def _profile_non_ipsec_traffic(packets) -> Dict[str, Any]:
+    """
+    Fast, lightweight rule-based profiler for non-IPsec captures.
+    Extracts high-level encrypted/plaintext ratios and dominant L3/L4 protocols.
+    """
+    total = len(packets) if packets else 0
+    if total == 0:
+        return {
+            "total_packets": 0,
+            "encrypted_ratio": 0.0,
+            "plaintext_ratio": 0.0,
+            "top_protocols": {}
+        }
+
+    encrypted_ports = {443, 853, 22}
+    plaintext_ports = {80, 21, 23, 53}
+
+    encrypted_pkts = 0
+    plaintext_pkts = 0
+    proto_counter: Dict[str, int] = {}
+
+    for pkt in packets:
+        proto_name = "OTHER"
+        if TCP in pkt:
+            proto_name = "TCP"
+            sport = pkt[TCP].sport
+            dport = pkt[TCP].dport
+            if sport in encrypted_ports or dport in encrypted_ports:
+                encrypted_pkts += 1
+            elif sport in plaintext_ports or dport in plaintext_ports:
+                plaintext_pkts += 1
+        elif UDP in pkt:
+            proto_name = "UDP"
+            sport = pkt[UDP].sport
+            dport = pkt[UDP].dport
+            if sport in encrypted_ports or dport in encrypted_ports:
+                encrypted_pkts += 1
+            elif sport in plaintext_ports or dport in plaintext_ports:
+                plaintext_pkts += 1
+        elif ICMP in pkt or pkt.haslayer("ICMP"):
+            proto_name = "ICMP"
+        elif pkt.haslayer("ARP"):
+            proto_name = "ARP"
+        elif pkt.haslayer("IPv6"):
+            proto_name = "IPv6"
+        elif IP in pkt:
+            proto_name = f"IP-{pkt[IP].proto}"
+        elif hasattr(pkt, "name"):
+            proto_name = pkt.name.upper()
+
+        proto_counter[proto_name] = proto_counter.get(proto_name, 0) + 1
+
+    # Sorted top 3-4 protocols
+    sorted_protos = sorted(proto_counter.items(), key=lambda x: x[1], reverse=True)[:4]
+    top_protocols = {k: v for k, v in sorted_protos}
+
+    encrypted_ratio = round((encrypted_pkts / total) * 100, 1)
+    plaintext_ratio = round((plaintext_pkts / total) * 100, 1)
+
+    return {
+        "total_packets": total,
+        "encrypted_ratio": encrypted_ratio,
+        "plaintext_ratio": plaintext_ratio,
+        "top_protocols": top_protocols
+    }
+
+
+def _build_no_ipsec_response(filename: str, total_packets: int, packets=None) -> Dict[str, Any]:
     """Strictly returns the NO_IPSEC_TRAFFIC contract required when 0 IKE/ESP packets are detected."""
+    traffic_profile = _profile_non_ipsec_traffic(packets) if packets else {
+        "total_packets": total_packets,
+        "encrypted_ratio": 0.0,
+        "plaintext_ratio": 0.0,
+        "top_protocols": {}
+    }
+
     return {
         "status": "NO_IPSEC_TRAFFIC",
         "filename": filename,
@@ -697,5 +772,6 @@ def _build_no_ipsec_response(filename: str, total_packets: int) -> Dict[str, Any
         "captureStats": {"packets": total_packets, "packetsPerSec": 0, "flows": 0, "sessions": 0},
         "traffic": {"https": 0, "voip": 0, "streaming": 0, "fileTransfer": 0, "other": 0},
         "timeseries": [],
-        "ai_remediation": None
+        "ai_remediation": None,
+        "traffic_profile": traffic_profile
     }
